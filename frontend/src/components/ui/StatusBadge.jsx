@@ -20,6 +20,11 @@ const statusColorMap = {
   normal: 'blue',
   urgent: 'orange',
   critical: 'red',
+  eligible: 'green',
+  in_cooldown: 'yellow',
+  active_commitment: 'blue',
+  review_required: 'orange',
+  incomplete_profile: 'gray',
 };
 
 const statusLabelMap = {
@@ -42,6 +47,11 @@ const statusLabelMap = {
   normal: 'Normal',
   urgent: 'Urgent',
   critical: 'Critical',
+  eligible: 'Eligible',
+  in_cooldown: 'In Cooldown',
+  active_commitment: 'Active Commitment',
+  review_required: 'Review Required',
+  incomplete_profile: 'Incomplete Profile',
 };
 
 export default function StatusBadge({ status }) {

@@ -2,15 +2,18 @@ import { useState, useEffect } from 'react';
 import { FileText, Calendar, MapPin, Activity, Clock } from "lucide-react";
 import { Link } from 'react-router-dom';
 import requestService from '../../services/requestService';
+import donorService from '../../services/donorService';
 import Card from '../../components/ui/Card';
 import Badge from '../../components/ui/Badge';
 import StatusBadge from '../../components/ui/StatusBadge';
 import Spinner from '../../components/ui/Spinner';
 import EmptyState from '../../components/ui/EmptyState';
 import Alert from '../../components/ui/Alert';
+import DonorCooldownCard from '../../components/donor/DonorCooldownCard';
 
 export default function DonorRequests() {
   const [requests, setRequests] = useState([]);
+  const [eligibility, setEligibility] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
@@ -22,9 +25,12 @@ export default function DonorRequests() {
     try {
       setLoading(true);
       setError(null);
-      // Fetch open requests
-      const res = await requestService.getRequests({ status: 'open' });
+      const [res, eligRes] = await Promise.all([
+        requestService.getRequests({ status: 'open' }),
+        donorService.getEligibility().catch(() => ({ data: null })),
+      ]);
       setRequests(res.data);
+      setEligibility(eligRes.data);
     } catch (err) {
       setError('Failed to fetch blood requests. Please try again later.');
     } finally {
@@ -38,6 +44,10 @@ export default function DonorRequests() {
         <h1 className="text-2xl font-bold text-surface-900">Blood Requests</h1>
         <p className="text-surface-500 mt-1">Browse and respond to open blood requests</p>
       </div>
+
+      {eligibility && !eligibility.is_eligible && eligibility.eligibility_status !== 'incomplete_profile' && (
+        <DonorCooldownCard eligibility={eligibility} compact className="mb-6" />
+      )}
 
       {error && <Alert type="error" message={error} className="mb-6" />}
 

@@ -44,6 +44,8 @@ CREATE TABLE IF NOT EXISTS donor_profiles (
     state               VARCHAR(100)    DEFAULT NULL,
     is_available        BOOLEAN         NOT NULL DEFAULT TRUE,
     last_donation_date  DATE            DEFAULT NULL,
+    donation_history_status VARCHAR(32) NOT NULL DEFAULT 'unconfirmed',
+    cooldown_notified_for_date DATE     DEFAULT NULL,
     medical_conditions  TEXT            DEFAULT NULL,
     created_at          DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at          DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,

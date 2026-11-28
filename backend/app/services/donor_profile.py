@@ -172,46 +172,15 @@ def validate_donor_can_respond(
 ) -> DonorProfile:
     """
     Validates that a donor is fully eligible to respond to a blood request.
-    Enforces:
-    1. Profile completeness (DONOR_PROFILE_INCOMPLETE)
-    2. Donor availability (DONOR_UNAVAILABLE)
-    3. ABO/Rh blood group compatibility (BLOOD_GROUP_INCOMPATIBLE)
+    Delegates to the centralized donor eligibility service so cooldowns,
+    verification locks, concurrent commitments, and blood compatibility are
+    enforced uniformly.
     """
-    status = check_donor_profile_completion(donor, db)
+    from app.services.donor_eligibility import validate_donor_eligibility_for_response
 
-    if not status.is_complete:
-        missing_or_errors = []
-        if status.missing_fields:
-            missing_or_errors.append(f"missing fields: {', '.join(status.missing_fields)}")
-        if status.validation_errors:
-            missing_or_errors.extend(status.validation_errors)
-        detail_msg = "; ".join(missing_or_errors) if missing_or_errors else "profile incomplete"
-        raise HTTPException(
-            status_code=400,
-            detail=f"DONOR_PROFILE_INCOMPLETE: Please complete your donor profile before responding ({detail_msg})."
-        )
-
-    if not status.is_available:
-        raise HTTPException(
-            status_code=400,
-            detail="DONOR_UNAVAILABLE: You are currently marked as unavailable for blood donation. Please enable availability in your profile before responding."
-        )
-
-    # Medically compatible check
-    try:
-        recipient_bg = BloodGroup(blood_request.blood_group)
-        compatible_donor_groups = COMPATIBLE_DONORS.get(recipient_bg, [recipient_bg])
-        donor_bg = BloodGroup(status.profile.blood_group)
-    except (ValueError, KeyError):
-        raise HTTPException(
-            status_code=400,
-            detail="BLOOD_GROUP_INCOMPATIBLE: Invalid blood group encountered during compatibility check."
-        )
-
-    if donor_bg not in compatible_donor_groups:
-        raise HTTPException(
-            status_code=400,
-            detail=f"BLOOD_GROUP_INCOMPATIBLE: Donor blood group {donor_bg.value} is not medically compatible with recipient blood group {recipient_bg.value}."
-        )
-
-    return status.profile
+    eligibility = validate_donor_eligibility_for_response(
+        donor=donor,
+        blood_request=blood_request,
+        db=db,
+    )
+    return eligibility.profile

@@ -18,12 +18,12 @@ Finding compatible blood donors during medical emergencies is often chaotic, del
 
 ---
 
-## Key Features Implemented (Phases 1–7)
+## Key Features Implemented (Phases 1–10)
 
 ### 1. Smart Emergency Donor Finder
 * **Medically Compatible Blood Matching**: Maps standard donation compatibility rules (e.g., O- universal donor, AB+ universal recipient, matching Rh factors).
 * **Same-City Prioritization**: Prioritizes donors located in the same city as the hospital before extending to compatible regional donors.
-* **90-Day Donation Cooldown & Availability**: Automatically excludes donors currently in medical cooldown (<90 days since last donation) or marked as unavailable.
+* **Indian Guideline Cooldown & Availability**: Enforces 90-day (male) and 120-day (female) whole-blood cooldowns via the centralized eligibility engine, excluding donors in cooldown, pending verification, active commitment, or review-required status.
 
 ### 2. Donor Profile Completion Gate & Readiness
 * **Mandatory Profile Verification**: Evaluates donor eligibility (blood group, date of birth $\ge$ 18 years, weight $\ge$ 45kg, city, and availability).
@@ -46,6 +46,11 @@ Finding compatible blood donors during medical emergencies is often chaotic, del
 
 ### 6. Mandatory Patient Operational Fields
 * Form interfaces and API schemas strictly enforce required operational fields: Patient Name, Blood Group, Units Needed, Urgency Level, Hospital Name, City, Contact Phone, Required Date, and Expiration Timestamp.
+
+### 7. Donation Appreciation Certificates, Badges & Donor Cooldown Safety (Phases 8–10)
+* **Tamper-Resistant Certificates & QR Verification**: HMAC-SHA256 certificate IDs, ISO/IEC 18004 SVG QR codes, and public anti-enumeration verification with rate limiting.
+* **Verified Donor Recognition Badges**: Milestone badges (`First Lifesaver` → `Gold Donor`) computed strictly from distinct verified donations.
+* **Donor Cooldown & Automatic History Sync**: Centralized eligibility service (`backend/app/services/donor_eligibility.py`) enforcing 90-day male / 120-day female Indian whole-blood intervals with zero emergency/admin bypass, authoritative verified `DonationRecord` auto-recovery, explicit one-time history confirmation (`unconfirmed` vs `first_time`), safe external donation reporting (`POST /api/donors/me/external-donation`), InnoDB row-level locking against concurrent donor acceptance, safety-violation donation record preservation, Donor Cooldown Card UI, Admin cooldown filters, and non-duplicate cooldown completion alerts.
 
 ---
 
@@ -111,7 +116,8 @@ The application employs a decoupled client-server architecture with strict Role-
 | `/api/auth/login` | `POST` | Public | OAuth2 token login, returns JWT access token |
 | `/api/auth/me` | `GET` | Authenticated | Retrieve current user profile |
 | `/api/auth/me` | `PUT` | Authenticated | Update user profile with name validation & null safety |
-| `/api/donors/readiness` | `GET` | Donor | Check donor profile completeness & response eligibility |
+| `/api/donors/readiness` | `GET` | Donor | Check donor profile completeness, cooldown & response eligibility |
+| `/api/donors/eligibility` | `GET` | Donor | Retrieve centralized whole-blood cooldown & safety eligibility |
 | `/api/donors/` | `POST` | Donor | Create donor profile (weight $\ge$ 45kg, age $\ge$ 18) |
 | `/api/donors/me` | `GET` / `PUT` | Donor | Get or update donor profile & availability toggle |
 | `/api/blood-requests/` | `POST` | Requester | Create blood request with mandatory operational fields |
@@ -176,38 +182,41 @@ The test suite runs against isolated in-memory SQLite databases to guarantee zer
 Run all test suites:
 ```bash
 cd backend
-pytest backend/test_smart_matching.py \
-       backend/test_admin_donations_audit.py \
-       backend/test_donor_gate_audit.py \
-       backend/test_requester_donation_status_audit.py \
-       backend/test_patient_validation_audit.py \
-       backend/test_user_name_validation_audit.py -v
+./venv/bin/pytest \
+  test_smart_matching.py \
+  test_admin_donations_audit.py \
+  test_donor_gate_audit.py \
+  test_requester_donation_status_audit.py \
+  test_patient_validation_audit.py \
+  test_user_name_validation_audit.py \
+  test_certificate_verification_system.py \
+  test_donation_certificate_audit.py \
+  test_donor_badges_achievements.py \
+  test_admin_operations_dashboard.py \
+  test_admin_step_b.py \
+  test_admin_settings_security.py \
+  test_profile_dashboard_review.py \
+  test_donor_cooldown_safety.py -v
 ```
 
 ### Test Results Summary:
-* **Total Automated Tests**: **65 passed** (100% pass rate)
-  * `test_smart_matching.py`: 9 tests (Compatibility, city priority, cooldown)
-  * `test_admin_donations_audit.py`: 11 tests (Admin verification, rejection, audit log)
-  * `test_donor_gate_audit.py`: 10 tests (Readiness gate, incomplete profile blocks)
-  * `test_requester_donation_status_audit.py`: 12 tests (Progress sync, multi-unit tracking)
-  * `test_patient_validation_audit.py`: 14 tests (Patient mandatory fields & validation)
-  * `test_user_name_validation_audit.py`: 9 tests (User registration, profile updates, null safety)
-* **Frontend Production Build**: Vite build succeeds in ~170ms with zero errors.
+* **Total Automated Backend Tests**: **131 passed** across 14 isolated SQLite suites (100% pass rate), including 17 Phase 10–10.2 cooldown & history-sync safety tests (`test_donor_cooldown_safety.py`).
+* **Local MySQL 9.5 Migration & Concurrency**: Applied `c4e8a1b9f012 (head)` on `blood_donor_db` with refreshed restorable backup, verified backfill recovery & 0 dropped rows, verified real InnoDB `REPEATABLE READ` locking, and ran live read-only API + isolated-MySQL browser E2E smoke checks.
+* **Frontend Lint & Build**: `oxlint` (`0 errors`, 28 pre-existing warnings), Vite production build (`227ms`), QR standards compliance (`3/3`), and browser E2E verification (`0 console errors`).
 
 ---
 
 ## Git Checkpoint
 
-* **Active Feature Branch**: `feature/smart-emergency-finder`
-* **Latest Checkpoint Commit**: `ed6980c`
-* **Commit Message**: `feat: mandatory patient fields, multilingual name validation, and null safety`
-* **Remote Status**: Synchronized with `origin/feature/smart-emergency-finder`
+* **Active Branch**: `main`
+* **Pre-Phase-10 Backup Tag**: `backup/pre-phase-10` (`49b935e`)
+* **Phases 10–10.3 Status**: Migrated locally on `blood_donor_db` (`c4e8a1b9f012`); uncommitted changes preserved cleanly awaiting user instruction for GitHub commit/push.
 
 ---
 
 ## Completed vs. Pending Features
 
-### Completed (Phases 1–7):
+### Completed (Phases 1–10):
 - [x] Secure JWT authentication & bcrypt password hashing
 - [x] Role-Based Access Control (Admin, Donor, Requester)
 - [x] Donor Profile Management & Availability Toggle
@@ -221,11 +230,12 @@ pytest backend/test_smart_matching.py \
 - [x] Requester Real-Time Donation Progress Synchronization & Multi-Unit Progress
 - [x] Centralized Multilingual Human Name Validation (English, Marathi, Hindi)
 - [x] Profile Update Null-Safety Verification
-- [x] Automated 65-Test Regression Suite in SQLite
+- [x] Phase 8 Donation Appreciation Certificates & Public QR Verification
+- [x] Verified Donor Milestone Badges & Admin Operations Analytics
+- [x] Phases 10–10.3 Donor Cooldown, Repeat Donation Safety, Automatic History Sync & Local Migration (`c4e8a1b9f012` live locally, 90d/120d guidelines, MySQL locking, UI & E2E smoke verified)
 
-### Project Roadmap (Phases 8–9):
-- [ ] **Phase 8 (Donation Certificates) — Upcoming**: Automated issuance and download of verified digital blood donation appreciation certificates for donors once donations are authenticated by the admin.
-- [ ] **Phase 9 (Blood Centre Integration) — Postponed**: Direct institutional integration with certified blood banks, camp coordination, and centralized blood inventory tracking (postponed for subsequent release).
+### Project Roadmap (Future / Postponed):
+- [ ] **Institutional Blood Centre Integration — Postponed**: Direct institutional integration with certified blood banks, camp coordination, and centralized blood inventory tracking.
 
 ### Known Limitations
 * Notifications currently operate via in-app storage and polling rather than external SMS/push notification services.

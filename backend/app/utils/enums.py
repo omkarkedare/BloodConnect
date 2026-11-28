@@ -51,6 +51,22 @@ class Gender(str, enum.Enum):
     OTHER = "other"
 
 
+class DonationHistoryStatus(str, enum.Enum):
+    UNCONFIRMED = "unconfirmed"
+    FIRST_TIME = "first_time"
+    KNOWN_DATE = "known_date"
+    UNKNOWN = "unknown"
+
+
+class EligibilityStatus(str, enum.Enum):
+    ELIGIBLE = "eligible"
+    IN_COOLDOWN = "in_cooldown"
+    PENDING_VERIFICATION = "pending_verification"
+    ACTIVE_COMMITMENT = "active_commitment"
+    REVIEW_REQUIRED = "review_required"
+    INCOMPLETE_PROFILE = "incomplete_profile"
+
+
 class NotificationType(str, enum.Enum):
     REQUEST_CREATED = "request_created"
     RESPONSE_RECEIVED = "response_received"

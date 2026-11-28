@@ -75,7 +75,7 @@ def db():
 def client():
     return TestClient(app)
 
-def create_user(db, email, role=UserRole.DONOR.value, full_name="Test User", phone="1234567890", is_active=True):
+def create_user(db, email, role=UserRole.DONOR.value, full_name="Test User", phone="1234567890", is_active=True, is_verified=True):
     user = User(
         email=email,
         password_hash=get_password_hash("secret123"),
@@ -83,6 +83,7 @@ def create_user(db, email, role=UserRole.DONOR.value, full_name="Test User", pho
         phone=phone,
         role=role,
         is_active=is_active,
+        is_verified=is_verified,
     )
     db.add(user)
     db.commit()
@@ -100,6 +101,7 @@ def create_donor_profile(db, user_id, blood_group=BloodGroup.A_POSITIVE.value, c
         state="Maharashtra",
         is_available=is_available,
         last_donation_date=last_donation_date,
+        donation_history_status="known_date" if last_donation_date is not None else "first_time",
     )
     db.add(profile)
     db.commit()

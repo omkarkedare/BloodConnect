@@ -24,6 +24,7 @@ import Badge from '../../components/ui/Badge';
 import Button from '../../components/ui/Button';
 import DonationCertificateModal from '../../components/donor/DonationCertificateModal';
 import DonorAchievementsCard from '../../components/donor/DonorAchievementsCard';
+import DonorCooldownCard from '../../components/donor/DonorCooldownCard';
 
 import donorService from '../../services/donorService';
 import requestService from '../../services/requestService';
@@ -38,6 +39,7 @@ export default function DonorDashboard() {
     lastDonation: 'N/A'
   });
   const [readiness, setReadiness] = useState(null);
+  const [eligibility, setEligibility] = useState(null);
   const [donations, setDonations] = useState([]);
   const [achievements, setAchievements] = useState(null);
   const [selectedDonationId, setSelectedDonationId] = useState(null);
@@ -54,9 +56,10 @@ export default function DonorDashboard() {
       setError(null);
 
       // Fetch all data in parallel using backend APIs as authoritative sources
-      const [profileRes, readinessRes, requestsRes, responsesRes, donationsRes, achievementsRes] = await Promise.all([
+      const [profileRes, readinessRes, eligibilityRes, requestsRes, responsesRes, donationsRes, achievementsRes] = await Promise.all([
         donorService.getProfile().catch(() => ({ data: {} })),
         donorService.getReadiness().catch(() => ({ data: null })),
+        donorService.getEligibility().catch(() => ({ data: null })),
         requestService.getRequests({ status: 'open' }).catch(() => ({ data: [] })),
         responseService.getMyResponses().catch(() => ({ data: [] })),
         donationService.getMyDonations().catch(() => ({ data: [] })),
@@ -68,14 +71,17 @@ export default function DonorDashboard() {
       const responses = responsesRes.data || [];
       const myDonations = donationsRes.data || [];
       const myAchievements = achievementsRes.data || null;
+      const eligibilityData = eligibilityRes.data || readinessRes.data?.eligibility || null;
 
       setReadiness(readinessRes.data || null);
+      setEligibility(eligibilityData);
       setDonations(myDonations);
       setAchievements(myAchievements);
 
       const pending = responses.filter(r => r.status === 'pending').length;
-      const lastDonationStr = profile.last_donation_date 
-        ? new Date(profile.last_donation_date).toLocaleDateString()
+      const latestDate = eligibilityData?.latest_donation_date || profile.last_donation_date;
+      const lastDonationStr = latestDate
+        ? new Date(`${latestDate}T00:00:00`).toLocaleDateString()
         : 'N/A';
 
       setStats({
@@ -233,6 +239,8 @@ export default function DonorDashboard() {
                 )}
               </div>
             </Card>
+          ) : eligibility && !eligibility.is_eligible ? (
+            <DonorCooldownCard eligibility={eligibility} onHistoryUpdated={fetchDashboardData} />
           ) : !isAvailable ? (
             <Card className="border-amber-200 bg-amber-50/40 p-6">
               <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
@@ -322,6 +330,11 @@ export default function DonorDashboard() {
               color="success" 
             />
           </div>
+
+          {/* Whole Blood Cooldown & Safety Card (when eligible or ready) */}
+          {isProfileComplete && (!eligibility || eligibility.is_eligible) && (
+            <DonorCooldownCard eligibility={eligibility} onHistoryUpdated={fetchDashboardData} />
+          )}
 
           {/* Donor Recognition & Achievements Section */}
           <DonorAchievementsCard achievements={achievements} />

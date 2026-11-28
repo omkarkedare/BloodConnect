@@ -1,7 +1,7 @@
 import hashlib
 import hmac
 import re
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import Any, List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy.orm import Session
@@ -204,7 +204,11 @@ def verify_certificate_record(
     is_authenticated_viewer = False
     if current_user:
         is_owner = (donation.donor_id == current_user.id)
-        is_admin = (current_user.role == UserRole.ADMIN.value)
+        is_admin = (
+            current_user.role == UserRole.ADMIN.value
+            and bool(current_user.is_active)
+            and bool(current_user.is_verified)
+        )
         if is_owner or is_admin:
             is_authenticated_viewer = True
 
@@ -318,7 +322,11 @@ def get_donation_certificate(
 
     # Authorization: Owning donor or admin only
     is_owner = (donation.donor_id == current_user.id and current_user.role == UserRole.DONOR.value)
-    is_admin = (current_user.role == UserRole.ADMIN.value)
+    is_admin = (
+        current_user.role == UserRole.ADMIN.value
+        and bool(current_user.is_active)
+        and bool(current_user.is_verified)
+    )
     if not (is_owner or is_admin):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -372,49 +380,205 @@ def finalize_donation(
     donation_in: DonationRecordCreate,
     current_user: User = Depends(get_current_donor_user),
 ) -> Any:
-    """Record a finalized donation."""
+    """
+    Record an actual finalized donation awaiting admin verification.
+
+    Audits for commitment conflicts and safety violations (cooldown, pending verification,
+    review-required, conflicting accepted commitment). Actual donation records are ALWAYS
+    preserved in PENDING status with a safety-violation review marker and repeat-donation lock
+    rather than discarding evidence of a physical donation.
+    """
+    from app.models.blood_request import BloodRequest
+    from app.models.donor_profile import DonorProfile
+    from app.models.donor_response import DonorResponse
+    from app.services.donor_eligibility import (
+        evaluate_donor_eligibility,
+        lock_donor_for_eligibility_update,
+    )
+    from app.utils.enums import RequestStatus, ResponseStatus
+
+    if donation_in.donor_id != current_user.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You can only record donations for your own donor account.",
+        )
+
     if donation_in.units_donated < 1:
         raise HTTPException(status_code=400, detail="Units donated must be at least 1.")
 
+    if donation_in.donation_date > date.today():
+        raise HTTPException(
+            status_code=400,
+            detail="FUTURE_DATE_NOT_ALLOWED: Donation date cannot be in the future.",
+        )
+
+    lock_donor_for_eligibility_update(
+        donor_id=current_user.id,
+        db=db,
+        request_id=donation_in.request_id,
+    )
+
+    profile = db.query(DonorProfile).filter(DonorProfile.user_id == current_user.id).first()
+    if profile and profile.date_of_birth:
+        dob = profile.date_of_birth
+        if isinstance(dob, datetime):
+            dob = dob.date()
+        if donation_in.donation_date < dob:
+            raise HTTPException(
+                status_code=400,
+                detail="INVALID_DONATION_DATE: Donation date cannot be earlier than date of birth.",
+            )
+
+    blood_req = None
+    if donation_in.request_id is not None:
+        blood_req = db.query(BloodRequest).filter(BloodRequest.id == donation_in.request_id).first()
+        if not blood_req:
+            raise HTTPException(status_code=404, detail="Blood request not found.")
+
+        accepted_resp = db.query(DonorResponse).filter(
+            DonorResponse.request_id == donation_in.request_id,
+            DonorResponse.donor_id == current_user.id,
+            DonorResponse.status == ResponseStatus.ACCEPTED.value,
+        ).first()
+        if not accepted_resp:
+            raise HTTPException(
+                status_code=400,
+                detail="COMMITMENT_MISMATCH: You can only link a donation to a blood request where your response was accepted.",
+            )
+
+        existing_for_req = db.query(DonationRecord).filter(
+            DonationRecord.donor_id == current_user.id,
+            DonationRecord.request_id == donation_in.request_id,
+            DonationRecord.status != DonationStatus.REJECTED.value,
+        ).first()
+        if existing_for_req:
+            raise HTTPException(
+                status_code=400,
+                detail="A donation record already exists for this blood request.",
+            )
+
+    # Audit eligibility both as of today and as of the recorded donation_date,
+    # and explicitly check for conflicts with any accepted commitment on another request.
+    eligibility_today = evaluate_donor_eligibility(
+        current_user,
+        db,
+        allow_request_id=donation_in.request_id,
+    )
+    eligibility_on_date = evaluate_donor_eligibility(
+        current_user,
+        db,
+        as_of_date=donation_in.donation_date,
+        allow_request_id=donation_in.request_id,
+    )
+
+    safety_violations: List[str] = []
+    if not eligibility_today.is_profile_complete:
+        safety_violations.append("Incomplete donor profile")
+    if eligibility_today.pending_verification:
+        safety_violations.append("Another donation record is awaiting admin verification")
+    if eligibility_today.active_commitment:
+        # Distinguish conflicting accepted commitment vs pending response
+        other_accepted = (
+            db.query(DonorResponse)
+            .filter(
+                DonorResponse.donor_id == current_user.id,
+                DonorResponse.status == ResponseStatus.ACCEPTED.value,
+                DonorResponse.request_id != donation_in.request_id
+                if donation_in.request_id is not None
+                else True,
+            )
+            .all()
+        )
+        if other_accepted:
+            req_ids = ", ".join(f"#{r.request_id}" for r in other_accepted)
+            safety_violations.append(f"Conflicting accepted commitment on request(s) {req_ids}")
+        else:
+            safety_violations.append("Active concurrent response commitment exists")
+    if eligibility_today.review_required or eligibility_on_date.review_required:
+        reason = (
+            eligibility_today.reasons[0]
+            if eligibility_today.review_required and eligibility_today.reasons
+            else (eligibility_on_date.reasons[0] if eligibility_on_date.reasons else "Eligibility review required")
+        )
+        safety_violations.append(reason)
+    if eligibility_today.in_cooldown or eligibility_on_date.in_cooldown:
+        reason = (
+            eligibility_on_date.reasons[0]
+            if eligibility_on_date.in_cooldown and eligibility_on_date.reasons
+            else (eligibility_today.reasons[0] if eligibility_today.reasons else "Cooldown interval violated")
+        )
+        safety_violations.append(f"Cooldown safety violation: {reason}")
+
+    notes_clean = donation_in.notes.strip() if donation_in.notes else None
+    if safety_violations:
+        violation_tag = f"[SAFETY_VIOLATION_REVIEW_REQUIRED: {'; '.join(safety_violations)}]"
+        notes_clean = f"{notes_clean}\n{violation_tag}" if notes_clean else violation_tag
+
     db_donation = DonationRecord(
-        donor_id=donation_in.donor_id,
+        donor_id=current_user.id,
         request_id=donation_in.request_id,
         blood_group=donation_in.blood_group.value,
         units_donated=donation_in.units_donated,
         donation_date=donation_in.donation_date,
         hospital_name=donation_in.hospital_name,
-        notes=donation_in.notes,
+        notes=notes_clean,
         status=DonationStatus.PENDING.value,
     )
     db.add(db_donation)
-    
-    # Notify donor
-    notification = Notification(
-        user_id=donation_in.donor_id,
-        type=NotificationType.DONATION_VERIFIED.value,
-        title="Donation Recorded",
-        message=f"A donation of {donation_in.units_donated} units of {donation_in.blood_group.value} blood has been recorded.",
-        link="/donor/donations"
-    )
-    db.add(notification)
-    
-    if donation_in.request_id:
-        from app.models.blood_request import BloodRequest
-        from app.utils.enums import RequestStatus
-        blood_req = db.query(BloodRequest).filter(BloodRequest.id == donation_in.request_id).first()
-        if blood_req:
-            blood_req.status = RequestStatus.FULFILLED.value
-            
-            # Notify requester
-            req_notification = Notification(
-                user_id=blood_req.requester_id,
-                type=NotificationType.SYSTEM.value,
-                title="Donation Finalized",
-                message=f"A donation of {donation_in.units_donated} units of {donation_in.blood_group.value} blood has been finalized for your request.",
-                link=f"/requester/requests/{blood_req.id}"
+
+    # Notify donor (pending_verification immediately blocks repeat donations)
+    if safety_violations:
+        donor_notif = Notification(
+            user_id=current_user.id,
+            type=NotificationType.SYSTEM.value,
+            title="Donation Recorded — Safety Review Required",
+            message=(
+                "Your donation record has been preserved for administrative review due to a safety or "
+                "commitment conflict. Repeat donations are locked until verification is completed."
+            ),
+            link="/donor/donations",
+        )
+        db.add(donor_notif)
+
+        admin_users = db.query(User).filter(
+            User.role == UserRole.ADMIN.value,
+            User.is_active == True,
+            User.is_verified == True,
+        ).all()
+        for adm in admin_users:
+            db.add(
+                Notification(
+                    user_id=adm.id,
+                    type=NotificationType.SYSTEM.value,
+                    title="Safety Violation Donation Needs Review",
+                    message=(
+                        f"Donor #{current_user.id} recorded a donation on {donation_in.donation_date.isoformat()} "
+                        f"with safety flag(s): {'; '.join(safety_violations)}."
+                    ),
+                    link="/admin/donations?status=pending",
+                )
             )
-            db.add(req_notification)
-    
+    else:
+        donor_notif = Notification(
+            user_id=current_user.id,
+            type=NotificationType.SYSTEM.value,
+            title="Donation Recorded (Pending Verification)",
+            message=f"Your donation of {donation_in.units_donated} unit(s) of {donation_in.blood_group.value} blood has been recorded and is awaiting admin verification.",
+            link="/donor/donations",
+        )
+        db.add(donor_notif)
+
+    if blood_req is not None:
+        blood_req.status = RequestStatus.FULFILLED.value
+        req_notification = Notification(
+            user_id=blood_req.requester_id,
+            type=NotificationType.SYSTEM.value,
+            title="Donation Finalized",
+            message=f"A donation of {donation_in.units_donated} units of {donation_in.blood_group.value} blood has been finalized for your request.",
+            link=f"/requester/requests/{blood_req.id}",
+        )
+        db.add(req_notification)
+
     db.commit()
     db.refresh(db_donation)
     return db_donation

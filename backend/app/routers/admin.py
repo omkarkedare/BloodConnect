@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import Any, List, Dict, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
@@ -22,7 +22,11 @@ from app.schemas.donation import (
     DonationRejectionCreate,
     AdminDonationRecordResponse,
 )
-from app.utils.enums import UserRole, RequestStatus, DonationStatus, NotificationType
+from app.services.donor_eligibility import (
+    evaluate_donor_eligibility,
+    sync_donor_last_donation_date,
+)
+from app.utils.enums import UserRole, RequestStatus, DonationStatus, NotificationType, EligibilityStatus
 
 router = APIRouter()
 
@@ -67,12 +71,16 @@ def get_all_donors(
     skip: int = Query(default=0, ge=0, description="Offset result count"),
     has_profile: Optional[bool] = Query(default=None, description="Filter by profile completion status"),
     blood_group: Optional[str] = Query(default=None, description="Filter by blood group"),
+    cooldown_status: Optional[str] = Query(
+        default=None,
+        description="Filter by cooldown/eligibility status (eligible, in_cooldown, pending_verification, active_commitment, review_required, incomplete_profile)",
+    ),
     db: Session = Depends(get_db),
     admin_user: User = Depends(get_current_admin_user),
 ) -> Any:
     """
-    Retrieve all registered donors (including those without completed profiles).
-    Uses an outer join to guarantee no registered donor is missed.
+    Retrieve all registered donors (including those without completed profiles)
+    enriched with centralized cooldown and repeat-donation eligibility status.
     """
     query = (
         db.query(User, DonorProfile)
@@ -100,6 +108,10 @@ def get_all_donors(
         if blood_group and bg_val != blood_group:
             continue
 
+        eligibility = evaluate_donor_eligibility(user, db)
+        if cooldown_status and eligibility.eligibility_status != cooldown_status:
+            continue
+
         gender_val = None
         if profile and profile.gender:
             gender_val = (
@@ -107,6 +119,10 @@ def get_all_donors(
                 if hasattr(profile.gender, "value")
                 else str(profile.gender)
             )
+
+        effective_last_date = eligibility.latest_donation_date or (
+            profile.last_donation_date if profile else None
+        )
 
         donor_list.append(
             AdminDonorResponse(
@@ -125,7 +141,18 @@ def get_all_donors(
                 city=profile.city if profile else None,
                 state=profile.state if profile else None,
                 is_available=profile.is_available if profile else False,
-                last_donation_date=profile.last_donation_date if profile else None,
+                last_donation_date=effective_last_date,
+                donation_history_status=eligibility.donation_history_status,
+                eligibility_status=eligibility.eligibility_status,
+                is_eligible=eligibility.is_eligible,
+                is_first_time_donor=eligibility.is_first_time_donor,
+                requires_history_confirmation=eligibility.requires_history_confirmation,
+                has_verified_history=eligibility.has_verified_history,
+                cooldown_days=eligibility.cooldown_days,
+                days_remaining=eligibility.days_remaining,
+                next_eligible_date=eligibility.next_eligible_date,
+                latest_donation_source=eligibility.latest_donation_source,
+                eligibility_reason=eligibility.reasons[0] if eligibility.reasons else None,
                 created_at=user.created_at,
             )
         )
@@ -217,6 +244,25 @@ def verify_donation(
 
     ref_clean = verification_in.reference_number.strip()
     actual_date = verification_in.actual_donation_date or donation.donation_date
+    if isinstance(actual_date, datetime):
+        actual_date = actual_date.date()
+
+    if actual_date and actual_date > date.today():
+        raise HTTPException(
+            status_code=400,
+            detail="FUTURE_DATE_NOT_ALLOWED: Actual donation date cannot be in the future.",
+        )
+
+    donor_profile = db.query(DonorProfile).filter(DonorProfile.user_id == donation.donor_id).first()
+    if donor_profile and donor_profile.date_of_birth:
+        dob = donor_profile.date_of_birth
+        if isinstance(dob, datetime):
+            dob = dob.date()
+        if actual_date and actual_date < dob:
+            raise HTTPException(
+                status_code=400,
+                detail="INVALID_DONATION_DATE: Actual donation date cannot be earlier than donor's date of birth.",
+            )
 
     # Update donation fields
     donation.status = DonationStatus.VERIFIED.value
@@ -231,13 +277,33 @@ def verify_donation(
     if verification_in.notes and verification_in.notes.strip():
         audit_note += f" Notes: {verification_in.notes.strip()}"
 
-    donation.notes = f"{donation.notes}\n{audit_note}" if donation.notes else audit_note
+    # Audit if this actual donation occurred within the donor's cooldown window of an earlier verified donation
+    if donor_profile and actual_date:
+        from app.services.donor_eligibility import COOLDOWN_DAYS_BY_GENDER
+        g_val = donor_profile.gender.value if hasattr(donor_profile.gender, "value") else str(donor_profile.gender)
+        cd_days = COOLDOWN_DAYS_BY_GENDER.get(g_val)
+        if cd_days:
+            prior_verified = (
+                db.query(DonationRecord)
+                .filter(
+                    DonationRecord.donor_id == donation.donor_id,
+                    DonationRecord.id != donation.id,
+                    DonationRecord.status == DonationStatus.VERIFIED.value,
+                    DonationRecord.donation_date <= actual_date,
+                )
+                .order_by(DonationRecord.donation_date.desc())
+                .first()
+            )
+            if prior_verified and prior_verified.donation_date:
+                prev_d = prior_verified.donation_date.date() if isinstance(prior_verified.donation_date, datetime) else prior_verified.donation_date
+                if (actual_date - prev_d).days < cd_days:
+                    audit_note += f" [SAFETY_AUDIT: Verified donation occurred {(actual_date - prev_d).days}d after prior verified donation {prev_d.isoformat()} (< {cd_days}d cooldown)]"
 
-    # Update DonorProfile last_donation_date using actual donation date
-    donor_profile = db.query(DonorProfile).filter(DonorProfile.user_id == donation.donor_id).first()
-    if donor_profile:
-        donor_profile.last_donation_date = actual_date
-        db.add(donor_profile)
+    donation.notes = f"{donation.notes}\n{audit_note}" if donation.notes else audit_note
+    db.flush()
+
+    # Synchronize DonorProfile last_donation_date to the latest actual donation date
+    sync_donor_last_donation_date(donation.donor_id, db)
 
     # Send in-app DONATION_VERIFIED notification to donor
     notification = Notification(
@@ -392,6 +458,16 @@ def get_dashboard_stats(
     ).count()
     total_requests = db.query(BloodRequest).count()
 
+    donor_users = db.query(User).filter(User.role == UserRole.DONOR.value).all()
+    donors_in_cooldown = 0
+    donors_review_required = 0
+    for du in donor_users:
+        el = evaluate_donor_eligibility(du, db)
+        if el.eligibility_status == EligibilityStatus.IN_COOLDOWN.value:
+            donors_in_cooldown += 1
+        elif el.eligibility_status == EligibilityStatus.REVIEW_REQUIRED.value:
+            donors_review_required += 1
+
     return {
         "total_users": total_users,
         "total_donors": total_donors,
@@ -402,4 +478,6 @@ def get_dashboard_stats(
         "urgent_requests": urgent_requests,
         "fulfilled_requests": fulfilled_requests,
         "total_requests": total_requests,
+        "donors_in_cooldown": donors_in_cooldown,
+        "donors_review_required": donors_review_required,
     }

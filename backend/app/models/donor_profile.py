@@ -44,6 +44,12 @@ class DonorProfile(Base):
     state: Mapped[Optional[str]] = mapped_column(String(100), nullable=True, default=None)
     is_available: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     last_donation_date: Mapped[Optional[datetime]] = mapped_column(Date, nullable=True, default=None)
+    donation_history_status: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="unconfirmed"
+    )
+    cooldown_notified_for_date: Mapped[Optional[datetime]] = mapped_column(
+        Date, nullable=True, default=None
+    )
     medical_conditions: Mapped[Optional[str]] = mapped_column(Text, nullable=True, default=None)
     created_at: Mapped[datetime] = mapped_column(
         DateTime, nullable=False, default=lambda: datetime.now(timezone.utc)

@@ -10,6 +10,7 @@ from app.models.blood_request import BloodRequest
 from app.models.donation_record import DonationRecord
 from app.schemas.blood_request import BloodRequestCreate, BloodRequestUpdate, BloodRequestResponse
 from app.services.blood_request import build_blood_request_response
+from app.services.donor_eligibility import evaluate_donor_eligibility
 from app.utils.enums import BloodGroup, UrgencyLevel, RequestStatus, UserRole
 
 COMPATIBLE_DONORS = {
@@ -63,13 +64,18 @@ def create_blood_request(
     from app.models.notification import Notification
     from app.utils.enums import NotificationType
 
-    eligible_donors = db.query(DonorProfile).filter(
+    eligible_donors = db.query(DonorProfile).join(User, DonorProfile.user_id == User.id).filter(
         DonorProfile.blood_group.in_(compatible_groups),
         DonorProfile.is_available == True,
+        User.is_active == True,
         DonorProfile.user_id != current_user.id
     ).all()
 
+    notified = 0
     for donor_profile in eligible_donors:
+        eligibility = evaluate_donor_eligibility(donor_profile.user, db)
+        if not eligibility.can_respond:
+            continue
         notif = Notification(
             user_id=donor_profile.user_id,
             type=NotificationType.REQUEST_CREATED.value,
@@ -78,7 +84,8 @@ def create_blood_request(
             link=f"/donor/requests/{db_request.id}"
         )
         db.add(notif)
-    if eligible_donors:
+        notified += 1
+    if notified:
         db.commit()
 
     return build_blood_request_response(db_request)
@@ -259,7 +266,13 @@ def get_eligible_matches(
     if role_val == UserRole.REQUESTER.value or role_val == "requester":
         if blood_req.requester_id != current_user.id:
             raise HTTPException(status_code=403, detail="Not enough permissions to view matches for this request.")
-    elif role_val != UserRole.ADMIN.value and role_val != "admin":
+    elif (
+        (role_val == UserRole.ADMIN.value or role_val == "admin")
+        and bool(current_user.is_active)
+        and bool(current_user.is_verified)
+    ):
+        pass
+    else:
         raise HTTPException(status_code=403, detail="The user doesn't have enough privileges.")
     
     # Recipient is the blood_req.blood_group
@@ -290,6 +303,11 @@ def get_eligible_matches(
 
     matched_candidates = []
     for donor in raw_donors:
+        # Enforce centralized eligibility & cooldown rules (no emergency or admin bypass)
+        eligibility = evaluate_donor_eligibility(donor.user, db, require_city=False)
+        if not eligibility.can_respond:
+            continue
+
         donor_city_norm = normalize_city(donor.city)
         is_same_city = bool(req_city_norm and donor_city_norm and req_city_norm == donor_city_norm)
         is_exact = (donor.blood_group == blood_req.blood_group)
@@ -312,13 +330,19 @@ def get_eligible_matches(
             reasons.append("Donor city not specified")
 
         reasons.append("Donor marked available")
+        if eligibility.is_first_time_donor:
+            reasons.append("First-time donor — eligible")
+        elif eligibility.cooldown_completed:
+            reasons.append(f"Cooldown completed ({eligibility.cooldown_days}-day rule)")
+
+        effective_last_date = eligibility.latest_donation_date
 
         # Deterministic sorting priority:
         # 1. Same-city compatible donors first (is_same_city: True -> 0, False -> 1)
         # 2. Exact blood-group matches before other compatible matches within city tier
         # 3. Last donation date (older or None first)
         # 4. Donor profile ID as stable tie-breaker
-        donation_rank_date = donor.last_donation_date or date(1970, 1, 1)
+        donation_rank_date = effective_last_date or date(1970, 1, 1)
         sort_key = (
             0 if is_same_city else 1,
             0 if is_exact else 1,
@@ -334,7 +358,7 @@ def get_eligible_matches(
             city=donor.city,
             state=donor.state,
             is_available=donor.is_available,
-            last_donation_date=donor.last_donation_date,
+            last_donation_date=effective_last_date,
             is_same_city=is_same_city,
             match_type=match_type,
             match_reasons=reasons,

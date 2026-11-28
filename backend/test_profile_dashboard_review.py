@@ -77,6 +77,7 @@ def make_test_user(db, email, name, role):
             password_hash="fakehash",
             role=role.value,
             is_active=True,
+            is_verified=True,
         )
         db.add(user)
         db.commit()
@@ -102,6 +103,7 @@ def test_donor_profile_crud_and_readiness(client, db):
         "state": "Maharashtra",
         "address": "123 Marine Drive",
         "is_available": True,
+        "donation_history_status": "first_time",
         "medical_conditions": "None",
     }
     res_create = client.post("/api/donors/", json=payload, headers=headers)

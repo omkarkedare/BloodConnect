@@ -59,5 +59,6 @@ backend/.env
 backend/venv/
 frontend/node_modules/
 frontend/dist/
+database/backups/
 
 .DS_Store

@@ -2,7 +2,7 @@ from typing import Optional
 from datetime import date, datetime
 from pydantic import BaseModel
 
-from app.utils.enums import BloodGroup, Gender
+from app.utils.enums import BloodGroup, DonationHistoryStatus, Gender
 
 class DonorProfileBase(BaseModel):
     blood_group: BloodGroup
@@ -16,7 +16,8 @@ class DonorProfileBase(BaseModel):
     medical_conditions: Optional[str] = None
 
 class DonorProfileCreate(DonorProfileBase):
-    pass
+    last_donation_date: Optional[date] = None
+    donation_history_status: Optional[DonationHistoryStatus] = None
 
 class DonorProfileUpdate(BaseModel):
     blood_group: Optional[BloodGroup] = None
@@ -27,17 +28,31 @@ class DonorProfileUpdate(BaseModel):
     city: Optional[str] = None
     state: Optional[str] = None
     is_available: Optional[bool] = None
+    last_donation_date: Optional[date] = None
+    donation_history_status: Optional[DonationHistoryStatus] = None
     medical_conditions: Optional[str] = None
 
 class DonorProfileResponse(DonorProfileBase):
     id: int
     user_id: int
     last_donation_date: Optional[date] = None
+    donation_history_status: str = "unconfirmed"
     created_at: datetime
     updated_at: datetime
 
     class Config:
         from_attributes = True
+
+
+class DonorHistoryConfirmRequest(BaseModel):
+    donation_history_status: DonationHistoryStatus
+    last_donation_date: Optional[date] = None
+
+
+class ExternalDonationReportRequest(BaseModel):
+    donation_date: date
+    hospital_name: Optional[str] = None
+    notes: Optional[str] = None
 
 class EmergencyDonorMatchResponse(BaseModel):
     id: int
@@ -72,7 +87,50 @@ class AdminDonorResponse(BaseModel):
     state: Optional[str] = None
     is_available: bool = False
     last_donation_date: Optional[date] = None
+    donation_history_status: Optional[str] = None
+    eligibility_status: str = "incomplete_profile"
+    is_eligible: bool = False
+    is_first_time_donor: bool = False
+    requires_history_confirmation: bool = False
+    has_verified_history: bool = False
+    cooldown_days: Optional[int] = None
+    days_remaining: int = 0
+    next_eligible_date: Optional[date] = None
+    latest_donation_source: Optional[str] = None
+    eligibility_reason: Optional[str] = None
     created_at: datetime
+
+    class Config:
+        from_attributes = True
+
+class DonorEligibilityResponse(BaseModel):
+    eligibility_status: str
+    is_eligible: bool
+    can_respond: bool
+    is_available: bool = False
+    is_profile_complete: bool = False
+    is_first_time_donor: bool = False
+    requires_history_confirmation: bool = False
+    has_verified_history: bool = False
+    verified_donation_date: Optional[date] = None
+    cooldown_completed: bool = False
+    in_cooldown: bool = False
+    pending_verification: bool = False
+    active_commitment: bool = False
+    review_required: bool = False
+    gender: Optional[str] = None
+    cooldown_days: Optional[int] = None
+    days_elapsed: Optional[int] = None
+    days_remaining: int = 0
+    progress_percentage: int = 0
+    latest_donation_date: Optional[date] = None
+    latest_donation_source: Optional[str] = None
+    next_eligible_date: Optional[date] = None
+    donation_history_status: Optional[str] = None
+    rule_applied: Optional[str] = None
+    block_code: Optional[str] = None
+    reasons: list[str] = []
+    medical_fitness_disclaimer: str
 
     class Config:
         from_attributes = True
@@ -89,6 +147,9 @@ class DonorReadinessResponse(BaseModel):
     blood_group: Optional[str] = None
     city: Optional[str] = None
     weight_kg: Optional[float] = None
+    eligibility_status: Optional[str] = None
+    is_eligible: bool = False
+    eligibility: Optional[DonorEligibilityResponse] = None
 
     class Config:
         from_attributes = True

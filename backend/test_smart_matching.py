@@ -94,6 +94,7 @@ def make_donor_profile(db, user_id, blood_group=BloodGroup.A_POSITIVE.value, cit
         state="Maharashtra",
         is_available=is_available,
         last_donation_date=last_donation_date,
+        donation_history_status="known_date" if last_donation_date is not None else "first_time",
     )
     db.add(p)
     db.commit()

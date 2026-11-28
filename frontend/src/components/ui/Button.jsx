@@ -20,18 +20,20 @@ export default function Button({
   variant = 'primary',
   size = 'md',
   loading = false,
+  isLoading = false,
   disabled = false,
   className = '',
   icon: Icon,
   ...props
 }) {
+  const isBusy = loading || isLoading;
   return (
     <button
       className={`inline-flex items-center justify-center gap-2 font-semibold rounded-xl transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer ${variants[variant]} ${sizes[size]} ${className}`}
-      disabled={disabled || loading}
+      disabled={disabled || isBusy}
       {...props}
     >
-      {loading ? (
+      {isBusy ? (
         <Loader2 className="w-4 h-4 animate-spin" />
       ) : Icon ? (
         <Icon className="w-4 h-4" />

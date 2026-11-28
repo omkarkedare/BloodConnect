@@ -5,6 +5,7 @@ import Spinner from '../../components/ui/Spinner';
 import Alert from '../../components/ui/Alert';
 import EmptyState from '../../components/ui/EmptyState';
 import Badge from '../../components/ui/Badge';
+import StatusBadge from '../../components/ui/StatusBadge';
 
 export default function ManageDonors() {
   const [donors, setDonors] = useState([]);
@@ -15,6 +16,7 @@ export default function ManageDonors() {
   const [searchQuery, setSearchQuery] = useState('');
   const [profileFilter, setProfileFilter] = useState('all'); // 'all', 'complete', 'incomplete'
   const [bloodGroupFilter, setBloodGroupFilter] = useState('all');
+  const [cooldownFilter, setCooldownFilter] = useState('all');
   const [currentPage, setCurrentPage] = useState(1);
   const pageSize = 10;
 
@@ -44,6 +46,9 @@ export default function ManageDonors() {
       // Blood group filter
       if (bloodGroupFilter !== 'all' && donor.blood_group !== bloodGroupFilter) return false;
 
+      // Cooldown / Eligibility status filter
+      if (cooldownFilter !== 'all' && donor.eligibility_status !== cooldownFilter) return false;
+
       // Search query filter (name, email, city, phone)
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
@@ -56,7 +61,7 @@ export default function ManageDonors() {
 
       return true;
     });
-  }, [donors, profileFilter, bloodGroupFilter, searchQuery]);
+  }, [donors, profileFilter, bloodGroupFilter, cooldownFilter, searchQuery]);
 
   // Pagination calculation
   const totalPages = Math.ceil(filteredDonors.length / pageSize) || 1;
@@ -68,6 +73,12 @@ export default function ManageDonors() {
   // Summary counts
   const completeCount = donors.filter((d) => d.has_completed_profile).length;
   const incompleteCount = donors.length - completeCount;
+  const eligibleCount = donors.filter((d) => d.eligibility_status === 'eligible').length;
+  const inCooldownCount = donors.filter((d) => d.eligibility_status === 'in_cooldown').length;
+  const reviewRequiredCount = donors.filter((d) => d.eligibility_status === 'review_required').length;
+  const pendingOrCommittedCount = donors.filter((d) =>
+    ['pending_verification', 'active_commitment'].includes(d.eligibility_status)
+  ).length;
 
   return (
     <div>
@@ -79,18 +90,30 @@ export default function ManageDonors() {
       {error && <Alert type="error" message={error} className="mb-6" />}
 
       {/* Summary KPI Badges */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4 mb-6">
         <div className="bg-white p-4 rounded-xl border border-surface-200 flex items-center justify-between">
-          <span className="text-sm font-medium text-surface-600">Total Registered Donors</span>
+          <span className="text-xs font-medium text-surface-600">Total Donors</span>
           <span className="text-xl font-bold text-surface-900">{donors.length}</span>
         </div>
         <div className="bg-white p-4 rounded-xl border border-surface-200 flex items-center justify-between">
-          <span className="text-sm font-medium text-emerald-700">Complete Profiles</span>
-          <span className="text-xl font-bold text-emerald-700">{completeCount}</span>
+          <span className="text-xs font-medium text-emerald-700">Eligible</span>
+          <span className="text-xl font-bold text-emerald-700">{eligibleCount}</span>
         </div>
         <div className="bg-white p-4 rounded-xl border border-surface-200 flex items-center justify-between">
-          <span className="text-sm font-medium text-amber-700">Incomplete Profiles</span>
-          <span className="text-xl font-bold text-amber-700">{incompleteCount}</span>
+          <span className="text-xs font-medium text-amber-700">In Cooldown</span>
+          <span className="text-xl font-bold text-amber-700">{inCooldownCount}</span>
+        </div>
+        <div className="bg-white p-4 rounded-xl border border-surface-200 flex items-center justify-between">
+          <span className="text-xs font-medium text-blue-700">Pending / Active</span>
+          <span className="text-xl font-bold text-blue-700">{pendingOrCommittedCount}</span>
+        </div>
+        <div className="bg-white p-4 rounded-xl border border-surface-200 flex items-center justify-between">
+          <span className="text-xs font-medium text-orange-700">Review Required</span>
+          <span className="text-xl font-bold text-orange-700">{reviewRequiredCount}</span>
+        </div>
+        <div className="bg-white p-4 rounded-xl border border-surface-200 flex items-center justify-between">
+          <span className="text-xs font-medium text-surface-500">Incomplete</span>
+          <span className="text-xl font-bold text-surface-700">{incompleteCount}</span>
         </div>
       </div>
 
@@ -152,6 +175,22 @@ export default function ManageDonors() {
               <option key={bg} value={bg}>{bg}</option>
             ))}
           </select>
+
+          {/* Cooldown / Eligibility Status Select */}
+          <select
+            value={cooldownFilter}
+            onChange={(e) => { setCooldownFilter(e.target.value); setCurrentPage(1); }}
+            aria-label="Filter by cooldown status"
+            className="border border-surface-300 rounded-lg px-3 py-1.5 text-xs text-surface-700 bg-white focus:outline-none focus:ring-2 focus:ring-primary-500"
+          >
+            <option value="all">All Cooldown Statuses</option>
+            <option value="eligible">Eligible</option>
+            <option value="in_cooldown">In Cooldown</option>
+            <option value="pending_verification">Pending Verification</option>
+            <option value="active_commitment">Active Commitment</option>
+            <option value="review_required">Review Required</option>
+            <option value="incomplete_profile">Incomplete Profile</option>
+          </select>
         </div>
       </div>
 
@@ -173,6 +212,7 @@ export default function ManageDonors() {
                   <th className="px-6 py-4">Blood Group</th>
                   <th className="px-6 py-4">Location</th>
                   <th className="px-6 py-4">Profile Status</th>
+                  <th className="px-6 py-4">Cooldown &amp; Eligibility</th>
                   <th className="px-6 py-4">Availability</th>
                   <th className="px-6 py-4">Account</th>
                 </tr>
@@ -226,6 +266,28 @@ export default function ManageDonors() {
                           <AlertCircle className="w-3.5 h-3.5" /> Incomplete
                         </span>
                       )}
+                    </td>
+                    <td className="px-6 py-4">
+                      <div className="space-y-1">
+                        <StatusBadge status={donor.eligibility_status || 'incomplete_profile'} />
+                        {donor.days_remaining > 0 && donor.next_eligible_date && (
+                          <div className="text-[11px] text-amber-800 font-medium">
+                            {donor.days_remaining}d left ({donor.cooldown_days}d rule) • Next: {donor.next_eligible_date}
+                          </div>
+                        )}
+                        {donor.eligibility_status === 'eligible' && (
+                          <div className="text-[11px] text-emerald-700">
+                            {donor.is_first_time_donor
+                              ? 'First-time donor'
+                              : `Cooldown complete (${donor.cooldown_days}d)${donor.has_verified_history ? ' • Verified' : ''}`}
+                          </div>
+                        )}
+                        {['review_required', 'pending_verification', 'active_commitment'].includes(donor.eligibility_status) && donor.eligibility_reason && (
+                          <div className="text-[11px] text-surface-500 max-w-[220px] truncate" title={donor.eligibility_reason}>
+                            {donor.requires_history_confirmation ? 'One-time history confirmation needed' : donor.eligibility_reason}
+                          </div>
+                        )}
+                      </div>
                     </td>
                     <td className="px-6 py-4">
                       <Badge color={donor.is_available ? 'success' : 'surface'}>

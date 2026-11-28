@@ -80,6 +80,7 @@ def make_test_user(db, email, name, role):
             password_hash="fakehash",
             role=role.value,
             is_active=True,
+            is_verified=True,
         )
         db.add(user)
         db.commit()

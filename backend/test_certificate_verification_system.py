@@ -65,6 +65,7 @@ def get_or_create_user(db, email, full_name, role):
             full_name=full_name,
             role=role.value if hasattr(role, "value") else str(role),
             is_active=True,
+            is_verified=True,
         )
         db.add(u)
         db.commit()

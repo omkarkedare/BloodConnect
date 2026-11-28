@@ -25,6 +25,7 @@ import Badge from '../../components/ui/Badge';
 import StatusBadge from '../../components/ui/StatusBadge';
 import DonationCertificateModal from '../../components/donor/DonationCertificateModal';
 import DonorAchievementsCard from '../../components/donor/DonorAchievementsCard';
+import DonorCooldownCard from '../../components/donor/DonorCooldownCard';
 import { BLOOD_GROUPS } from '../../utils/constants';
 
 export default function DonorProfile() {
@@ -33,15 +34,25 @@ export default function DonorProfile() {
   const [profile, setProfile] = useState({
     blood_group: '',
     date_of_birth: '',
-    gender: 'other',
+    gender: 'male',
     weight_kg: '',
     address: '',
     city: '',
     state: '',
     is_available: true,
+    donation_history_status: '',
+    last_donation_date: '',
     medical_conditions: '',
   });
+  const [externalDonationDate, setExternalDonationDate] = useState('');
+  const [reportingExternal, setReportingExternal] = useState(false);
+  const [savedProfileMeta, setSavedProfileMeta] = useState({
+    hasRecordedDate: false,
+    recordedDateFloor: null,
+    genderLocked: false,
+  });
   const [readiness, setReadiness] = useState(null);
+  const [eligibility, setEligibility] = useState(null);
   const [donations, setDonations] = useState([]);
   const [achievements, setAchievements] = useState(null);
   const [selectedDonationId, setSelectedDonationId] = useState(null);
@@ -61,20 +72,23 @@ export default function DonorProfile() {
       setLoading(true);
       setError(null);
 
-      // Fetch user account, donor profile, readiness, donation history, and achievements in parallel
-      const [userRes, profileRes, readinessRes, donationsRes, achievementsRes] = await Promise.all([
+      // Fetch user account, donor profile, readiness, eligibility, donation history, and achievements in parallel
+      const [userRes, profileRes, readinessRes, eligibilityRes, donationsRes, achievementsRes] = await Promise.all([
         authService.getCurrentUser().catch(() => ({ data: null })),
         donorService.getProfile().catch(err => {
           if (err.response?.status === 404) return { data: null, is404: true };
           return { data: null };
         }),
         donorService.getReadiness().catch(() => ({ data: null })),
+        donorService.getEligibility().catch(() => ({ data: null })),
         donationService.getMyDonations().catch(() => ({ data: [] })),
         donorService.getAchievements().catch(() => ({ data: null })),
       ]);
 
       if (userRes.data) setUserAccount(userRes.data);
       if (readinessRes.data) setReadiness(readinessRes.data);
+      const eligData = eligibilityRes.data || readinessRes.data?.eligibility || null;
+      if (eligData) setEligibility(eligData);
       if (donationsRes.data) setDonations(donationsRes.data);
       if (achievementsRes.data) setAchievements(achievementsRes.data);
 
@@ -82,6 +96,10 @@ export default function DonorProfile() {
         setIsNew(true);
       } else {
         const d = profileRes.data;
+        const effectiveDate = eligData?.latest_donation_date || d.last_donation_date || '';
+        const hasVerifiedOrPending = (donationsRes.data || []).some(
+          rec => ['verified', 'pending'].includes((rec.status?.value || rec.status || '').toLowerCase())
+        );
         setProfile({
           blood_group: d.blood_group || '',
           date_of_birth: d.date_of_birth || '',
@@ -91,7 +109,15 @@ export default function DonorProfile() {
           city: d.city || '',
           state: d.state || '',
           is_available: d.is_available ?? true,
+          donation_history_status: d.donation_history_status || (effectiveDate ? 'known_date' : 'unconfirmed'),
+          last_donation_date: effectiveDate,
           medical_conditions: d.medical_conditions || '',
+        });
+        setSavedProfileMeta({
+          hasRecordedDate: Boolean(effectiveDate),
+          recordedDateFloor: effectiveDate || null,
+          genderLocked: Boolean(effectiveDate || hasVerifiedOrPending),
+          hasVerifiedHistory: Boolean(eligData?.has_verified_history),
         });
         setIsNew(false);
       }
@@ -104,10 +130,42 @@ export default function DonorProfile() {
 
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target;
-    setProfile(prev => ({
-      ...prev,
-      [name]: type === 'checkbox' ? checked : value,
-    }));
+    setProfile(prev => {
+      const next = {
+        ...prev,
+        [name]: type === 'checkbox' ? checked : value,
+      };
+      if (name === 'donation_history_status' && value !== 'known_date' && !savedProfileMeta.hasRecordedDate) {
+        next.last_donation_date = '';
+      }
+      return next;
+    });
+  };
+
+  const todayIso = new Date().toISOString().split('T')[0];
+
+  const handleReportExternalDonation = async () => {
+    if (!externalDonationDate) {
+      setError('Please enter the date of your external blood donation.');
+      return;
+    }
+    if (externalDonationDate > todayIso) {
+      setError('External donation date cannot be in the future.');
+      return;
+    }
+    try {
+      setReportingExternal(true);
+      setError(null);
+      setSuccess(null);
+      await donorService.reportExternalDonation({ donation_date: externalDonationDate });
+      setExternalDonationDate('');
+      await fetchInitialData();
+      setSuccess('External donation recorded and cooldown updated safely without altering verified BloodConnect records.');
+    } catch (err) {
+      setError(err.response?.data?.detail || 'Failed to record external donation.');
+    } finally {
+      setReportingExternal(false);
+    }
   };
 
   const handleSubmit = async (e) => {
@@ -117,23 +175,53 @@ export default function DonorProfile() {
       setError(null);
       setSuccess(null);
 
+      if (!profile.donation_history_status || profile.donation_history_status === 'unconfirmed') {
+        setError('Please confirm your prior blood donation history category before saving.');
+        setSaving(false);
+        return;
+      }
+
+      if (profile.donation_history_status === 'known_date' && profile.last_donation_date && profile.last_donation_date > todayIso) {
+        setError('Last donation date cannot be in the future.');
+        setSaving(false);
+        return;
+      }
+
       const payload = {
-        ...profile,
+        blood_group: profile.blood_group,
+        date_of_birth: profile.date_of_birth,
+        gender: profile.gender,
         weight_kg: profile.weight_kg ? parseFloat(profile.weight_kg) : null,
+        address: profile.address,
+        city: profile.city,
+        state: profile.state,
+        is_available: profile.is_available,
+        medical_conditions: profile.medical_conditions,
+        donation_history_status: profile.donation_history_status,
+        last_donation_date:
+          profile.donation_history_status === 'known_date' && profile.last_donation_date
+            ? profile.last_donation_date
+            : savedProfileMeta.recordedDateFloor || null,
       };
 
       if (isNew) {
         await donorService.createProfile(payload);
         setIsNew(false);
       } else {
+        if (savedProfileMeta.genderLocked) {
+          delete payload.gender;
+        }
+        if (savedProfileMeta.hasRecordedDate) {
+          delete payload.donation_history_status;
+          if (!payload.last_donation_date || payload.last_donation_date === savedProfileMeta.recordedDateFloor) {
+            delete payload.last_donation_date;
+          }
+        }
         await donorService.updateProfile(payload);
       }
 
-      // Refresh readiness stats
-      const rRes = await donorService.getReadiness().catch(() => ({ data: null }));
-      if (rRes.data) setReadiness(rRes.data);
-
-      setSuccess('Donor medical and location profile saved successfully.');
+      await fetchInitialData();
+      setSuccess('Donor medical, cooldown, and location profile saved successfully.');
     } catch (err) {
       setError(err.response?.data?.detail || 'Failed to save profile.');
     } finally {
@@ -315,6 +403,9 @@ export default function DonorProfile() {
         </div>
       </Card>
 
+      {/* Cooldown & Safety Card */}
+      {eligibility && <DonorCooldownCard eligibility={eligibility} onHistoryUpdated={fetchInitialData} />}
+
       {/* Tabs Navigation */}
       <div className="border-b border-surface-200">
         <nav className="flex space-x-6">
@@ -408,13 +499,23 @@ export default function DonorProfile() {
                   name="gender"
                   value={profile.gender}
                   onChange={handleChange}
+                  disabled={!isNew && savedProfileMeta.genderLocked}
                   required
-                  className="w-full px-4 py-2.5 rounded-xl border border-surface-300 focus:border-primary-500 focus:ring-2 focus:ring-primary-200 outline-none text-sm text-surface-900 bg-white"
+                  className="w-full px-4 py-2.5 rounded-xl border border-surface-300 focus:border-primary-500 focus:ring-2 focus:ring-primary-200 outline-none text-sm text-surface-900 bg-white disabled:bg-surface-100 disabled:text-surface-500"
                 >
-                  <option value="male">Male</option>
-                  <option value="female">Female</option>
-                  <option value="other">Other</option>
+                  <option value="male">Male (90-day whole blood cooldown)</option>
+                  <option value="female">Female (120-day whole blood cooldown)</option>
+                  <option value="other">Other (Requires medical/admin review)</option>
                 </select>
+                {savedProfileMeta.genderLocked ? (
+                  <span className="text-xs text-surface-400 mt-1 block">
+                    Locked once donation history or commitments exist. Contact an admin for corrections.
+                  </span>
+                ) : profile.gender === 'other' ? (
+                  <span className="text-xs text-amber-700 mt-1 block">
+                    Under Indian 90/120-day guidelines, this category requires medical/admin review before matching.
+                  </span>
+                ) : null}
               </div>
 
               <div>
@@ -491,6 +592,102 @@ export default function DonorProfile() {
                 placeholder="Mention any medications, chronic conditions, or allergies (optional)"
                 className="w-full px-4 py-2.5 rounded-xl border border-surface-300 focus:border-primary-500 focus:ring-2 focus:ring-primary-200 outline-none text-sm text-surface-900"
               />
+            </div>
+
+            {/* Donation History & Cooldown Baseline */}
+            <div className="p-4 sm:p-5 rounded-xl bg-surface-50 border border-surface-200 space-y-4">
+              <div>
+                <h3 className="text-sm font-bold text-surface-900">Prior Whole Blood Donation History</h3>
+                <p className="text-xs text-surface-500 mt-0.5">
+                  Verified BloodConnect records automatically synchronize your donation date and cannot be overwritten. If you donated outside BloodConnect, report it below.
+                </p>
+              </div>
+
+              {savedProfileMeta.hasRecordedDate ? (
+                <div className="space-y-4">
+                  <div className="p-3.5 rounded-xl bg-white border border-surface-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div>
+                      <span className="text-xs font-semibold text-surface-500 block">
+                        {savedProfileMeta.hasVerifiedHistory ? 'Authoritative Verified / Recorded Date' : 'Recorded Last Donation Date'}
+                      </span>
+                      <span className="text-sm font-bold text-surface-900">
+                        {savedProfileMeta.recordedDateFloor}
+                      </span>
+                    </div>
+                    <Badge color={savedProfileMeta.hasVerifiedHistory ? 'success' : 'primary'}>
+                      {savedProfileMeta.hasVerifiedHistory ? 'Verified History Protected' : 'Recorded History Locked'}
+                    </Badge>
+                  </div>
+
+                  <div className="p-3.5 rounded-xl bg-white border border-surface-200 space-y-2">
+                    <label className="block text-xs font-bold text-surface-800">
+                      Report External Donation (Outside BloodConnect)
+                    </label>
+                    <p className="text-[11px] text-surface-500">
+                      Only report a newer whole-blood donation completed outside BloodConnect (must be on or after {savedProfileMeta.recordedDateFloor} and not in the future).
+                    </p>
+                    <div className="flex flex-col sm:flex-row gap-2">
+                      <input
+                        type="date"
+                        value={externalDonationDate}
+                        onChange={(e) => setExternalDonationDate(e.target.value)}
+                        min={savedProfileMeta.recordedDateFloor || undefined}
+                        max={todayIso}
+                        className="flex-1 px-3 py-2 rounded-lg border border-surface-300 text-sm text-surface-900 bg-white focus:outline-none focus:ring-2 focus:ring-primary-500"
+                      />
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={handleReportExternalDonation}
+                        isLoading={reportingExternal}
+                      >
+                        Report External Donation
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-sm font-semibold text-surface-700 mb-1.5">
+                      Donation History Category <span className="text-red-500">*</span>
+                    </label>
+                    <select
+                      name="donation_history_status"
+                      value={profile.donation_history_status === 'unconfirmed' ? '' : profile.donation_history_status}
+                      onChange={handleChange}
+                      required
+                      className="w-full px-4 py-2.5 rounded-xl border border-surface-300 focus:border-primary-500 focus:ring-2 focus:ring-primary-200 outline-none text-sm text-surface-900 bg-white"
+                    >
+                      <option value="">Select donation history status...</option>
+                      <option value="first_time">First-time donor (never donated before)</option>
+                      <option value="known_date">Previously donated — I know the last date</option>
+                      <option value="unknown">Previously donated — date unknown (review required)</option>
+                    </select>
+                  </div>
+
+                  {profile.donation_history_status === 'known_date' && (
+                    <div>
+                      <label className="block text-sm font-semibold text-surface-700 mb-1.5">
+                        Last Whole Blood Donation Date <span className="text-red-500">*</span>
+                      </label>
+                      <input
+                        type="date"
+                        name="last_donation_date"
+                        value={profile.last_donation_date}
+                        onChange={handleChange}
+                        max={todayIso}
+                        required
+                        className="w-full px-4 py-2.5 rounded-xl border border-surface-300 focus:border-primary-500 focus:ring-2 focus:ring-primary-200 outline-none text-sm text-surface-900 bg-white"
+                      />
+                      <span className="text-xs text-surface-400 mt-1 block">
+                        Must be today or an earlier valid date.
+                      </span>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
 
             <div className="p-4 bg-surface-50 rounded-xl border border-surface-200 flex items-center justify-between">

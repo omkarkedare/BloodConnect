@@ -24,7 +24,12 @@ export default function StatCard({ icon: Icon, label, value, color = 'primary', 
             <ArrowUpRight className="w-4 h-4 text-surface-400 opacity-0 group-hover:opacity-100 group-hover:text-primary-600 transition-all shrink-0" />
           )}
         </div>
-        <p className="text-3xl font-bold text-surface-900 mt-1">{value}</p>
+        <p
+          className={`${String(value ?? '').length > 6 ? 'text-xl sm:text-2xl' : 'text-3xl'} font-bold text-surface-900 mt-1 truncate`}
+          title={String(value ?? '')}
+        >
+          {value}
+        </p>
         {trend && (
           <p className="text-xs text-surface-400 mt-1">{trend}</p>
         )}

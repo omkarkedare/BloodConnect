@@ -56,14 +56,31 @@ def get_current_user(
         raise HTTPException(status_code=404, detail="User not found")
     return user
 
+from app.utils.enums import UserRole
+
+
+def is_verified_admin(user: Optional[User]) -> bool:
+    """Return True only when user is an active, verified administrator."""
+    return bool(
+        user is not None
+        and user.is_active
+        and user.is_verified
+        and user.role == UserRole.ADMIN.value
+    )
+
+
 def get_current_active_user(
     current_user: User = Depends(get_current_user),
 ) -> User:
     if not current_user.is_active:
         raise HTTPException(status_code=400, detail="Inactive user")
+    if current_user.role == UserRole.ADMIN.value and not current_user.is_verified:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Admin account is not verified",
+        )
     return current_user
 
-from app.utils.enums import UserRole
 
 def get_current_admin_user(
     current_user: User = Depends(get_current_active_user),
@@ -72,6 +89,11 @@ def get_current_admin_user(
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="The user doesn't have enough privileges"
+        )
+    if not current_user.is_verified:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Admin account is not verified",
         )
     return current_user
 

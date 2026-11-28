@@ -75,7 +75,7 @@ def client(db_session_factory):
     app.dependency_overrides.clear()
 
 
-def make_user(db, email, name, role, plain_password="OldPassword123!"):
+def make_user(db, email, name, role, plain_password="OldPassword123!", is_active=True, is_verified=True):
     user = db.query(User).filter(User.email == email).first()
     if not user:
         user = User(
@@ -83,7 +83,8 @@ def make_user(db, email, name, role, plain_password="OldPassword123!"):
             full_name=name,
             password_hash=security.get_password_hash(plain_password),
             role=role.value,
-            is_active=True,
+            is_active=is_active,
+            is_verified=is_verified,
         )
         db.add(user)
         db.commit()
@@ -291,4 +292,82 @@ def test_registration_as_admin_prohibited(client):
     )
     assert res.status_code == 400
     assert "cannot register as admin" in res.json()["detail"].lower()
+
+
+def test_unverified_admin_blocked_at_login_and_with_existing_jwt(client, db):
+    """
+    Ensure unverified admins cannot authenticate or use existing JWTs on protected APIs,
+    while verified active admins retain full access.
+    """
+    unverified_admin = make_user(
+        db,
+        "unverified_admin@test.com",
+        "Unverified Admin",
+        UserRole.ADMIN,
+        "AdminPass123!",
+        is_active=True,
+        is_verified=False,
+    )
+    verified_admin = make_user(
+        db,
+        "verified_admin@test.com",
+        "Verified Admin",
+        UserRole.ADMIN,
+        "AdminPass123!",
+        is_active=True,
+        is_verified=True,
+    )
+
+    # 1. Login rejected for unverified admin
+    login_unv = client.post(
+        "/api/auth/login",
+        data={"username": unverified_admin.email, "password": "AdminPass123!"},
+    )
+    assert login_unv.status_code == 403
+    assert "not verified" in login_unv.json()["detail"].lower()
+
+    # 2. Existing JWT for unverified admin rejected on /api/auth/me and /api/admin/*
+    unv_headers = {"Authorization": f"Bearer {security.create_access_token(subject=unverified_admin.id)}"}
+    for ep in ("/api/auth/me", "/api/admin/stats", "/api/admin/users", "/api/admin/donors"):
+        r = client.get(ep, headers=unv_headers)
+        assert r.status_code == 403, f"Expected 403 on {ep}, got {r.status_code}"
+
+    # 3. Verified active admin retains full access
+    login_ok = client.post(
+        "/api/auth/login",
+        data={"username": verified_admin.email, "password": "AdminPass123!"},
+    )
+    assert login_ok.status_code == 200
+    ver_headers = {"Authorization": f"Bearer {login_ok.json()['access_token']}"}
+    assert client.get("/api/admin/stats", headers=ver_headers).status_code == 200
+    assert client.get("/api/auth/me", headers=ver_headers).status_code == 200
+
+
+def test_fail_closed_test_database_guard():
+    """
+    Verify test_db_guard strictly rejects live/arbitrary DB URLs (including query-param tricks)
+    and permits only allowlisted isolated SQLite / MySQL test databases.
+    """
+    import pytest
+    from app.utils.test_db_guard import assert_isolated_test_database
+
+    for bad_url in (
+        "",
+        "mysql+pymysql://root:pw@localhost:3306/blood_donor_db",
+        "mysql+pymysql://root:pw@localhost:3306/blood_donor_db?sqlite=1",
+        "mysql+pymysql://prod-host:3306/blood_donor_phase10_test",
+        "sqlite:///live_production.db",
+        "postgresql://user:pw@localhost/blood_donor_test",
+    ):
+        with pytest.raises(RuntimeError):
+            assert_isolated_test_database(bad_url, context="unit_test")
+
+    for good_url in (
+        "sqlite:///:memory:",
+        "sqlite:///test_isolated.db",
+        "sqlite:///e2e_phase10.db",
+        "mysql+pymysql://root:pw@localhost:3306/blood_donor_phase10_test",
+        "mysql+pymysql://root:pw@localhost:3306/blood_donor_phase10_smoke",
+    ):
+        assert_isolated_test_database(good_url, context="unit_test")
 

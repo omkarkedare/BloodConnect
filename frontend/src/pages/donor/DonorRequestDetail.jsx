@@ -68,6 +68,20 @@ export default function DonorRequestDetail() {
     }
   };
 
+  const handleWithdrawResponse = async () => {
+    if (!existingResponse) return;
+    try {
+      setSubmitting(true);
+      setError(null);
+      await responseService.updateResponse(existingResponse.id, { status: 'withdrawn' });
+      fetchData();
+    } catch (err) {
+      setError(err.response?.data?.detail || 'Failed to withdraw response.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   const handleFinalizeDonation = async () => {
     try {
       setSubmitting(true);
@@ -178,6 +192,16 @@ export default function DonorRequestDetail() {
               <span className="font-medium text-surface-700">Your Message: </span>
               {existingResponse.message || 'No message provided.'}
             </p>
+            {existingResponse.status === 'pending' && request.status === 'open' && (
+              <div className="mt-3 pt-3 border-t border-surface-200 flex items-center justify-between gap-3 flex-wrap">
+                <span className="text-xs text-surface-500">
+                  While this response is pending, concurrent commitments to other requests are locked.
+                </span>
+                <Button variant="outline" size="sm" onClick={handleWithdrawResponse} isLoading={submitting}>
+                  Withdraw Response
+                </Button>
+              </div>
+            )}
             {existingResponse.status === 'accepted' && request.status !== 'fulfilled' && (
               <div className="mt-4 pt-4 border-t border-surface-200">
                 <Alert type="success" message="The requester has confirmed you as the donor! Please proceed to the hospital to donate." className="mb-4" />
@@ -235,6 +259,54 @@ export default function DonorRequestDetail() {
               />
               <Button type="button" disabled className="w-full sm:w-auto opacity-50 cursor-not-allowed" icon={CheckCircle}>
                 Respond / Accept Request (Profile Incomplete)
+              </Button>
+            </form>
+          </div>
+        ) : readiness?.eligibility && !readiness.eligibility.is_eligible ? (
+          <div className="space-y-4">
+            <div className="p-4 bg-amber-50 border border-amber-200 rounded-lg">
+              <div className="flex items-start gap-3">
+                <Clock className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+                <div className="flex-1">
+                  <h4 className="text-sm font-semibold text-amber-900">
+                    {readiness.eligibility.in_cooldown
+                      ? `Donation Cooldown Active (${readiness.eligibility.days_remaining} day(s) remaining)`
+                      : readiness.eligibility.pending_verification
+                      ? 'Donation Verification Pending'
+                      : readiness.eligibility.active_commitment
+                      ? 'Active Donation Commitment Exists'
+                      : 'Eligibility Review Required'}
+                  </h4>
+                  <p className="text-xs text-amber-800 mt-1">
+                    {readiness.eligibility.reasons?.[0] ||
+                      'You are currently ineligible to respond to blood requests. Cooldown and safety rules apply equally to emergency requests.'}
+                  </p>
+                  {readiness.eligibility.next_eligible_date && readiness.eligibility.in_cooldown && (
+                    <p className="text-xs text-amber-900 font-semibold mt-1.5">
+                      Next eligible date: {new Date(`${readiness.eligibility.next_eligible_date}T00:00:00`).toLocaleDateString()}
+                    </p>
+                  )}
+                  <div className="mt-3 flex gap-2">
+                    <Link to="/donor/dashboard">
+                      <Button variant="outline" size="sm">
+                        View Cooldown Status
+                      </Button>
+                    </Link>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <form onSubmit={(e) => e.preventDefault()}>
+              <Textarea 
+                label="Message to Requester (Optional)" 
+                placeholder="Donation safety rules prevent responding right now..."
+                value={message}
+                disabled
+                rows={3}
+                className="mb-4 opacity-60"
+              />
+              <Button type="button" disabled className="w-full sm:w-auto opacity-50 cursor-not-allowed" icon={CheckCircle}>
+                Respond / Accept Request (Eligibility Blocked)
               </Button>
             </form>
           </div>

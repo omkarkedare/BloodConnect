@@ -7,6 +7,11 @@ from app.database.database import get_db
 from app.models.user import User
 from app.models.notification import Notification
 from app.schemas.notification import NotificationResponse
+from app.services.donor_eligibility import (
+    evaluate_donor_eligibility,
+    sync_cooldown_completion_notification,
+)
+from app.utils.enums import UserRole
 
 router = APIRouter()
 
@@ -16,6 +21,10 @@ def get_notifications(
     current_user: User = Depends(get_current_active_user),
 ) -> Any:
     """Get all notifications for the current user."""
+    role_val = current_user.role.value if hasattr(current_user.role, "value") else str(current_user.role)
+    if role_val == UserRole.DONOR.value:
+        eligibility = evaluate_donor_eligibility(current_user, db)
+        sync_cooldown_completion_notification(current_user, eligibility, db)
     return db.query(Notification).filter(Notification.user_id == current_user.id).order_by(Notification.created_at.desc()).all()
 
 @router.put("/read-all", response_model=List[NotificationResponse])

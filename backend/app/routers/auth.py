@@ -59,6 +59,8 @@ def login_access_token(
         raise HTTPException(status_code=400, detail="Incorrect email or password")
     elif not user.is_active:
         raise HTTPException(status_code=400, detail="Inactive user")
+    elif user.role == UserRole.ADMIN.value and not user.is_verified:
+        raise HTTPException(status_code=403, detail="Admin account is not verified")
 
     access_token_expires = timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
     return {
