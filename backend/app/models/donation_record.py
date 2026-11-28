@@ -13,6 +13,7 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
+    UniqueConstraint,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -41,11 +42,15 @@ class DonationRecord(Base):
     verified_by: Mapped[Optional[int]] = mapped_column(
         Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, default=None
     )
+    centre_id: Mapped[Optional[int]] = mapped_column(
+        Integer, ForeignKey("blood_centres.id", ondelete="SET NULL"), nullable=True, default=None
+    )
     status: Mapped[str] = mapped_column(
         Enum(DonationStatus, values_callable=lambda e: [v.value for v in e]),
         nullable=False,
         default=DonationStatus.PENDING.value,
     )
+    certificate_id: Mapped[Optional[str]] = mapped_column(String(64), nullable=True, default=None)
     created_at: Mapped[datetime] = mapped_column(
         DateTime, nullable=False, default=lambda: datetime.now(timezone.utc)
     )
@@ -69,6 +74,7 @@ class DonationRecord(Base):
     # ── Constraints & Indexes ──────────────────────────────────
     __table_args__ = (
         CheckConstraint("units_donated >= 1", name="ck_donation_records_units_min"),
+        UniqueConstraint("certificate_id", name="uq_donation_records_certificate_id"),
         Index("ix_donation_records_donor_id", "donor_id"),
         Index("ix_donation_records_donation_date", "donation_date"),
     )

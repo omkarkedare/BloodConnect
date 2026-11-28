@@ -21,7 +21,12 @@ export default function LoginPage() {
     setLoading(true);
     try {
       const user = await login(form);
-      const routes = { donor: '/donor/dashboard', requester: '/requester/dashboard', admin: '/admin/dashboard' };
+      const routes = {
+        donor: '/donor/dashboard',
+        requester: '/requester/dashboard',
+        admin: '/admin/dashboard',
+        blood_centre: '/blood-centre/dashboard',
+      };
       navigate(routes[user.role] || '/');
     } catch (err) {
       setError(err.response?.data?.detail || 'Invalid email or password');

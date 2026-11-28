@@ -266,15 +266,25 @@ export default function VerifyCertificatePage() {
                     </div>
 
                     <div>
-                      <span className="block text-[11px] uppercase tracking-wider text-surface-400 font-semibold">Medical Facility</span>
+                      <span className="block text-[11px] uppercase tracking-wider text-surface-400 font-semibold">Donating Blood Centre</span>
                       <span className="text-sm font-semibold text-surface-800 flex items-center gap-1 mt-0.5 truncate">
                         <Building2 className="w-3.5 h-3.5 text-surface-400 shrink-0" />
                         <span className="truncate">
-                          {verificationResult.hospital_name || (
+                          {verificationResult.centre_name || verificationResult.hospital_name || (
                             <span className="text-surface-400 italic">Protected Medical Record</span>
                           )}
                         </span>
                       </span>
+                      {(verificationResult.centre_address || verificationResult.centre_city) && (
+                        <span className="block text-[11px] text-surface-500 mt-0.5">
+                          {[verificationResult.centre_address, verificationResult.centre_city, verificationResult.centre_state].filter(Boolean).join(', ')}
+                        </span>
+                      )}
+                      {verificationResult.earned_badge_name && (
+                        <span className="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-[11px] font-semibold text-amber-900">
+                          <Award className="w-3 h-3" /> {verificationResult.earned_badge_name}
+                        </span>
+                      )}
                     </div>
                   </div>
 

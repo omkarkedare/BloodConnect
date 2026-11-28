@@ -5,6 +5,7 @@ const authService = {
     const { role, ...userData } = data;
     return api.post(`/auth/register?role=${role || 'donor'}`, userData);
   },
+  registerBloodCentre: (data) => api.post('/auth/register-blood-centre', data),
   login: (data) => {
     const formData = new URLSearchParams();
     formData.append('username', data.email);

@@ -133,3 +133,33 @@ def calculate_donor_achievements(donor_id: int, db: Session) -> Dict[str, Any]:
         "highest_badge": highest_badge,
         "next_milestone": next_milestone,
     }
+
+
+def calculate_badge_for_donation(
+    donor_id: int,
+    donation: DonationRecord,
+    db: Session,
+) -> Optional[Dict[str, Any]]:
+    """
+    Return the highest achievement badge earned by the donor at the time of `donation`
+    (counting distinct verified donations chronologically up to and including `donation`),
+    so historical certificates preserve the badge earned at generation time.
+    """
+    verified = get_distinct_verified_donations(donor_id, db)
+    count_at_time = 0
+    for r in verified:
+        if r.donation_date < donation.donation_date or (
+            r.donation_date == donation.donation_date and r.id <= donation.id
+        ):
+            count_at_time += 1
+    if count_at_time <= 0:
+        return None
+    highest: Optional[Dict[str, Any]] = None
+    for cfg in BADGE_CONFIG:
+        if count_at_time >= cfg["threshold"]:
+            highest = {
+                "id": cfg["id"],
+                "name": cfg["name"],
+                "threshold": cfg["threshold"],
+            }
+    return highest

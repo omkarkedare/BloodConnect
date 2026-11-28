@@ -26,181 +26,221 @@ import QRCodeSVG from '../ui/QRCodeSVG';
 function CertificateCard({ certificate, isPrint = false }) {
   if (!certificate) return null;
 
-  const baseUrl = (typeof import.meta !== 'undefined' && import.meta.env?.VITE_APP_URL)
+  const envUrl = (typeof import.meta !== 'undefined' && import.meta.env?.VITE_APP_URL)
     ? import.meta.env.VITE_APP_URL.replace(/\/+$/, '')
-    : (typeof window !== 'undefined' ? window.location.origin : '');
-
-  const verificationUrl = `${baseUrl}/verify-certificate/${encodeURIComponent(certificate.certificate_id)}`;
+    : '';
+  const backendUrl = certificate.verification_url && /^https?:\/\//i.test(certificate.verification_url)
+    ? certificate.verification_url
+    : '';
+  const baseUrl = envUrl || (typeof window !== 'undefined' ? window.location.origin : '');
+  const verificationUrl = envUrl
+    ? `${envUrl}/verify-certificate/${encodeURIComponent(certificate.certificate_id)}`
+    : (backendUrl || `${baseUrl}/verify-certificate/${encodeURIComponent(certificate.certificate_id)}`);
+  const centreName = certificate.centre_name || certificate.hospital_name || 'Authorized Blood Centre';
+  const centreLocationParts = [certificate.centre_address, certificate.centre_city, certificate.centre_state].filter(Boolean);
+  const centreLocationLine = centreLocationParts.join(', ');
+  const formattedDate = new Date(certificate.donation_date).toLocaleDateString('en-IN', {
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+  });
+  const badgeStyleMap = {
+    gold_donor: 'border-amber-500 bg-gradient-to-r from-amber-100 via-yellow-50 to-amber-100 text-amber-900',
+    silver_donor: 'border-slate-400 bg-gradient-to-r from-slate-100 via-white to-slate-100 text-slate-800',
+    bronze_donor: 'border-orange-500 bg-gradient-to-r from-orange-100 via-amber-50 to-orange-100 text-orange-900',
+    first_lifesaver: 'border-red-400 bg-gradient-to-r from-red-50 via-amber-50 to-red-50 text-red-900',
+  };
+  const badgeStyle = badgeStyleMap[certificate.earned_badge_id] || badgeStyleMap.first_lifesaver;
 
   return (
-    <div 
+    <div
       id={isPrint ? 'bloodconnect-certificate-print-card' : 'bloodconnect-certificate-card'}
-      className={`relative bg-gradient-to-br from-amber-50/50 via-white to-red-50/30 rounded-xl border-8 border-double border-red-800/80 shadow-md text-center ${
-        isPrint ? 'p-6 max-w-[278mm] mx-auto' : 'p-6 sm:p-10'
+      className={`relative overflow-hidden bg-gradient-to-br from-[#FFFDF7] via-white to-[#FFF5F2] rounded-xl border-8 border-double border-[#991B1B] shadow-md text-center ${
+        isPrint ? 'p-4 max-w-[278mm] mx-auto' : 'p-5 sm:p-8'
       }`}
     >
+      {/* Corner Red & Gold Decorative Ribbons */}
+      <div className="absolute top-0 left-0 w-24 h-24 bg-gradient-to-br from-[#991B1B] via-[#B91C1C] to-transparent opacity-90 pointer-events-none" style={{ clipPath: 'polygon(0 0, 100% 0, 0 100%)' }} />
+      <div className="absolute bottom-0 right-0 w-24 h-24 bg-gradient-to-tl from-[#991B1B] via-[#B91C1C] to-transparent opacity-90 pointer-events-none" style={{ clipPath: 'polygon(100% 0, 100% 100%, 0 100%)' }} />
+
       {/* Inner Decorative Golden Border */}
-      <div className={`border border-amber-500/50 rounded-lg relative ${isPrint ? 'p-5' : 'p-6 sm:p-8'}`}>
-        
+      <div className={`border-2 border-[#D97706]/60 rounded-lg relative bg-white/40 ${isPrint ? 'p-4' : 'p-5 sm:p-7'}`}>
         {/* Background Watermark Droplet */}
-        <div className="absolute inset-0 flex items-center justify-center pointer-events-none opacity-[0.035]">
-          <Droplets className={`${isPrint ? 'w-80 h-80' : 'w-96 h-96'} text-red-900`} />
+        <div className="absolute inset-0 flex items-center justify-center pointer-events-none opacity-[0.04]">
+          <Droplets className={`${isPrint ? 'w-72 h-72' : 'w-80 h-80'} text-red-900`} />
         </div>
 
         {/* Certificate Header */}
-        <div className={`relative z-10 ${isPrint ? 'mb-4' : 'mb-6'}`}>
-          <div className="flex items-center justify-center gap-2 mb-2">
-            <div className="w-10 h-10 rounded-xl bg-red-600 text-white flex items-center justify-center shadow-md">
-              <Heart className="w-6 h-6 fill-white" />
+        <div className={`relative z-10 ${isPrint ? 'mb-3' : 'mb-5'}`}>
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-2 mb-2.5">
+            <div className="hidden sm:block w-36" />
+            <div className="flex items-center justify-center gap-2.5">
+              <div className="w-10 h-10 rounded-full bg-gradient-to-br from-red-600 to-red-800 text-white flex items-center justify-center shadow-md border border-amber-300">
+                <Heart className="w-5 h-5 fill-white" />
+              </div>
+              <div className="text-left">
+                <div className="text-2xl font-black tracking-tight leading-none">
+                  <span className="text-[#B91C1C]">Blood</span>
+                  <span className="text-surface-900">Connect</span>
+                </div>
+                <p className="text-[10px] uppercase tracking-[0.18em] text-surface-600 font-bold mt-0.5">
+                  BLOOD DONOR MANAGEMENT SYSTEM
+                </p>
+              </div>
             </div>
-            <span className="text-2xl font-black tracking-tight text-red-700">
-              Blood<span className="text-surface-900">Connect</span>
-            </span>
+            <p className="text-xs italic font-serif font-semibold text-[#991B1B] sm:w-36 sm:text-right">
+              Donate Blood... Save Lives...
+            </p>
           </div>
-          <p className="text-xs uppercase tracking-widest text-surface-500 font-semibold mb-2">
-            National Voluntary Blood Donation &amp; Emergency Coordination
+
+          {/* Crimson & Gold Title Banner */}
+          <div className="inline-block bg-gradient-to-r from-[#7F1D1D] via-[#B91C1C] to-[#7F1D1D] text-white px-6 sm:px-10 py-2 rounded-full border-2 border-[#F59E0B] shadow-sm">
+            <h1 className={`font-serif font-bold tracking-wide ${isPrint ? 'text-xl' : 'text-lg sm:text-2xl'}`}>
+              BloodConnect Appreciation Certificate
+            </h1>
+          </div>
+          <p className="text-xs sm:text-sm italic font-serif text-surface-600 mt-2">
+            Presented in recognition of voluntary blood donation
           </p>
-          <h1 className={`font-serif font-extrabold uppercase text-red-900 tracking-wide ${
-            isPrint ? 'text-2xl sm:text-3xl' : 'text-2xl sm:text-4xl'
-          }`}>
-            Certificate of Appreciation
-          </h1>
-          <div className="w-24 h-1 bg-gradient-to-r from-red-600 via-amber-500 to-red-600 mx-auto mt-2 rounded-full" />
         </div>
 
-        {/* Presentation Subheading */}
-        <p className="relative z-10 text-sm text-surface-600 italic font-serif mb-2">
-          This certificate is proudly awarded to
+        {/* Presentation Subheading & Donor Name */}
+        <p className="relative z-10 text-xs sm:text-sm text-surface-700 font-serif">
+          This is to certify that
         </p>
-
-        {/* Recipient / Donor Name (Supports Multilingual: English, Marathi, Hindi) */}
-        <div className={`relative z-10 border-b-2 border-dotted border-red-200 inline-block min-w-[280px] max-w-full px-6 ${
-          isPrint ? 'my-2 py-1.5' : 'my-4 py-2'
+        <div className={`relative z-10 border-b-2 border-[#D97706]/50 inline-block min-w-[260px] max-w-full px-6 ${
+          isPrint ? 'my-1.5 py-1' : 'my-2.5 py-1.5'
         }`}>
-          <h2 className={`font-extrabold text-surface-900 tracking-normal font-serif text-red-950 break-words ${
-            isPrint ? 'text-3xl' : 'text-2xl sm:text-4xl'
+          <h2 className={`font-extrabold font-serif text-[#1F2937] break-words ${
+            isPrint ? 'text-2xl sm:text-3xl' : 'text-2xl sm:text-4xl'
           }`}>
             {certificate.donor_name}
           </h2>
         </div>
 
-        {/* Citation Statement */}
-        <p className={`relative z-10 max-w-2xl mx-auto text-surface-700 leading-relaxed font-serif ${
-          isPrint ? 'text-sm my-3' : 'text-sm sm:text-base my-4'
+        <p className={`relative z-10 max-w-2xl mx-auto text-surface-700 font-serif ${
+          isPrint ? 'text-xs my-1.5' : 'text-sm my-2'
         }`}>
-          in deep recognition and heartfelt appreciation for your voluntary, selfless blood donation. 
-          Your noble contribution of life-saving blood brings hope, healing, and vital life support 
-          to patients during critical medical emergencies.
+          has generously donated blood on <strong className="text-surface-900">{formattedDate}</strong> at{' '}
+          <strong className="text-surface-900">
+            {centreName}{certificate.centre_city ? `, ${certificate.centre_city}` : ''}
+          </strong>
         </p>
 
-        {/* Verification Credentials Grid */}
-        <div className={`relative z-10 grid grid-cols-2 sm:grid-cols-4 gap-3 max-w-3xl mx-auto p-4 bg-white/80 backdrop-blur-sm rounded-xl border border-amber-200/60 shadow-sm text-left ${
-          isPrint ? 'my-4' : 'my-6'
+        {/* Verification Credentials Pill Bar */}
+        <div className={`relative z-10 grid grid-cols-3 gap-3 max-w-2xl mx-auto p-3 bg-[#FFFBF2] rounded-xl border border-[#F59E0B]/40 shadow-xs text-center ${
+          isPrint ? 'my-3' : 'my-4'
         }`}>
           <div>
-            <span className="block text-[11px] uppercase tracking-wider text-surface-400 font-semibold">Blood Group</span>
-            <span className="text-base font-bold text-red-700 flex items-center gap-1 mt-0.5">
+            <span className="block text-[10px] uppercase tracking-wider text-surface-500 font-semibold">Blood Group</span>
+            <span className="text-sm sm:text-base font-bold text-[#B91C1C] inline-flex items-center justify-center gap-1 mt-0.5">
               <Droplets className="w-4 h-4 fill-red-600 text-red-600" />
               {certificate.blood_group}
             </span>
           </div>
-          <div>
-            <span className="block text-[11px] uppercase tracking-wider text-surface-400 font-semibold">Units Donated</span>
-            <span className="text-base font-bold text-surface-800 mt-0.5 block">
-              {certificate.units_donated} Unit ({certificate.units_donated * 450} ml)
+          <div className="border-x border-amber-200/70">
+            <span className="block text-[10px] uppercase tracking-wider text-surface-500 font-semibold">Units Donated</span>
+            <span className="text-sm sm:text-base font-bold text-surface-900 mt-0.5 block">
+              {certificate.units_donated} Unit{certificate.units_donated > 1 ? 's' : ''}
             </span>
           </div>
           <div>
-            <span className="block text-[11px] uppercase tracking-wider text-surface-400 font-semibold">Donation Date</span>
-            <span className="text-sm font-semibold text-surface-800 flex items-center gap-1 mt-0.5">
-              <Calendar className="w-3.5 h-3.5 text-surface-400" />
-              {new Date(certificate.donation_date).toLocaleDateString('en-US', {
-                year: 'numeric',
-                month: 'short',
-                day: 'numeric'
-              })}
-            </span>
-          </div>
-          <div>
-            <span className="block text-[11px] uppercase tracking-wider text-surface-400 font-semibold">Medical Facility</span>
-            <span className="text-sm font-semibold text-surface-800 flex items-center gap-1 mt-0.5 truncate" title={certificate.hospital_name || 'Verified Hospital'}>
-              <Building2 className="w-3.5 h-3.5 text-surface-400 shrink-0" />
-              <span className="truncate">{certificate.hospital_name || 'Certified Hospital'}</span>
+            <span className="block text-[10px] uppercase tracking-wider text-surface-500 font-semibold">Donation Date</span>
+            <span className="text-xs sm:text-sm font-bold text-surface-900 inline-flex items-center justify-center gap-1 mt-0.5">
+              <Calendar className="w-3.5 h-3.5 text-red-700" />
+              {formattedDate}
             </span>
           </div>
         </div>
 
-        {/* Signatures, Official Authenticity Seal & Verification QR Code */}
-        <div className={`relative z-10 grid grid-cols-1 sm:grid-cols-4 gap-4 items-end border-t border-amber-200/50 ${
-          isPrint ? 'pt-3 mt-2' : 'pt-5 mt-4'
+        <p className="relative z-10 text-xs sm:text-sm italic font-serif font-medium text-[#7F1D1D] mb-2">
+          Your kindness helps save lives. Thank you for being a hero!
+        </p>
+
+        {/* Bottom Row: Issued By, Authorized By, Golden Seal + Earned Badge, QR Code */}
+        <div className={`relative z-10 grid grid-cols-1 sm:grid-cols-12 gap-3 items-end border-t border-amber-300/60 ${
+          isPrint ? 'pt-2.5 mt-2' : 'pt-4 mt-3'
         }`}>
-          {/* 1. Left: Administrative Authority */}
-          <div className="text-left text-xs text-surface-500">
-            <p className="font-semibold text-surface-700">{certificate.issuer}</p>
-            <p className="mt-0.5">Blood Donation Registry</p>
+          {/* Issued By (Actual Donating Blood Centre + Complete Address) */}
+          <div className="sm:col-span-4 text-left text-xs space-y-0.5">
+            <span className="inline-block bg-[#991B1B] text-white text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded mb-1">
+              Issued By
+            </span>
+            <p className="font-bold text-surface-900 text-xs sm:text-sm leading-snug">{centreName}</p>
+            {centreLocationLine && (
+              <p className="text-[11px] text-surface-600 leading-snug flex items-start gap-1">
+                <Building2 className="w-3 h-3 text-surface-400 shrink-0 mt-0.5" />
+                <span>{centreLocationLine}</span>
+              </p>
+            )}
+            <p className="text-[11px] text-surface-500 italic">In association with BloodConnect</p>
             {certificate.verification_reference && (
-              <p className="mt-1 font-mono text-[11px] text-primary-700 font-medium">
-                Ref No: {certificate.verification_reference}
+              <p className="font-mono text-[10px] text-[#991B1B] font-semibold">
+                Ref: {certificate.verification_reference}
               </p>
             )}
           </div>
 
-          {/* 2. Center-Left: Official Golden Seal */}
-          <div className="flex flex-col items-center justify-center">
-            <div className="w-14 h-14 rounded-full border-4 border-double border-amber-600 bg-amber-50/90 flex flex-col items-center justify-center shadow-inner">
-              <ShieldCheck className="w-6 h-6 text-amber-700" />
-              <span className="text-[7.5px] font-black uppercase tracking-tighter text-amber-900 mt-0.5">
-                AUTHENTICATED
-              </span>
-            </div>
-            <span className="text-[9.5px] uppercase tracking-widest text-emerald-700 font-bold mt-1 flex items-center gap-1">
-              <CheckCircle2 className="w-3 h-3" /> Officially Verified
+          {/* Authorized By (Centre's Medical Verifier) */}
+          <div className="sm:col-span-3 text-center text-xs space-y-0.5">
+            <span className="inline-block bg-[#991B1B] text-white text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded mb-1">
+              Authorized By
             </span>
+            <p className="font-serif font-bold text-surface-900 text-xs sm:text-sm border-b border-surface-300 pb-0.5">
+              {certificate.verifier_display_name || certificate.verifier_name || 'Authorized Medical Verifier'}
+            </p>
+            <p className="text-[11px] font-semibold text-surface-700">Authorized Medical Verifier</p>
+            <p className="text-[10px] text-surface-500 truncate" title={centreName}>{centreName}</p>
           </div>
 
-          {/* 3. Center-Right: QR Code Verification */}
-          <div className="flex flex-col items-center justify-center">
-            <div className="p-1 bg-white rounded-lg border border-amber-300/80 shadow-xs">
-              <QRCodeSVG 
-                value={verificationUrl} 
-                size={isPrint ? 54 : 58} 
+          {/* Golden Authenticated Seal + Earned Donor Achievement Badge */}
+          <div className="sm:col-span-3 flex flex-col items-center justify-center gap-1.5">
+            <div className="w-16 h-16 rounded-full border-4 border-double border-amber-600 bg-gradient-to-br from-amber-100 via-yellow-50 to-amber-200 flex flex-col items-center justify-center shadow-inner">
+              <ShieldCheck className="w-5 h-5 text-amber-800" />
+              <span className="text-[7px] font-black uppercase tracking-tight text-amber-950 leading-tight mt-0.5">
+                BloodConnect
+              </span>
+              <span className="text-[7px] font-bold uppercase text-amber-800 leading-tight">
+                CERTIFIED
+              </span>
+            </div>
+            {certificate.earned_badge_name && (
+              <div className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border text-[10px] font-bold shadow-xs ${badgeStyle}`}>
+                <Award className="w-3 h-3 shrink-0" />
+                <span>{certificate.earned_badge_name}</span>
+              </div>
+            )}
+          </div>
+
+          {/* QR Code */}
+          <div className="sm:col-span-2 flex flex-col items-center justify-center">
+            <div className="p-1 bg-white rounded-lg border border-amber-300 shadow-xs">
+              <QRCodeSVG
+                value={verificationUrl}
+                size={isPrint ? 54 : 58}
                 color="#0f172a"
                 title={`Scan to verify ${certificate.certificate_id}`}
               />
             </div>
-            <span className="text-[8.5px] uppercase tracking-wider text-surface-500 font-semibold mt-0.5">
+            <span className="text-[9px] uppercase tracking-wider text-surface-600 font-semibold mt-0.5">
               Scan to Verify
             </span>
           </div>
-
-          {/* 4. Right: Digital Signature / Authorized Verifier */}
-          <div className="text-right text-xs">
-            <div className="border-b border-surface-400 pb-1 mb-1 inline-block min-w-[150px]">
-              <span className="font-serif italic font-bold text-surface-800 text-sm">
-                {certificate.verifier_name || 'Authorized Admin'}
-              </span>
-            </div>
-            <p className="text-[11px] font-semibold text-surface-700">Medical Verifier / System Admin</p>
-            <p className="text-[10px] text-surface-400">
-              {certificate.verified_at ? `Verified: ${certificate.verified_at}` : 'Digitally Certified'}
-            </p>
-          </div>
         </div>
 
-        {/* Bottom Authenticity Footnote & Unique Certificate ID */}
-        <div className={`relative z-10 border-t border-dotted border-surface-200 flex flex-col sm:flex-row items-center justify-between text-[11px] text-surface-500 font-mono gap-1 ${
-          isPrint ? 'mt-4 pt-2.5' : 'mt-6 pt-3'
+        {/* Footer: Certificate ID & Verified Indicator */}
+        <div className={`relative z-10 border-t border-dotted border-amber-300/70 flex flex-col sm:flex-row items-center justify-between text-[11px] text-surface-600 font-mono gap-1 ${
+          isPrint ? 'mt-2.5 pt-2' : 'mt-4 pt-2.5'
         }`}>
           <div className="flex items-center gap-1">
             <FileText className="w-3.5 h-3.5 text-surface-400" />
             <span>Certificate ID:</span>
-            <strong className="text-surface-800 tracking-wider select-all">{certificate.certificate_id}</strong>
+            <strong className="text-surface-900 tracking-wider select-all">{certificate.certificate_id}</strong>
           </div>
-          <span className="text-[10px] text-surface-400">
-            Issued: {new Date(certificate.issued_at).toLocaleDateString()} • BloodConnect Verified Credential
+          <span className="text-emerald-700 font-sans font-semibold flex items-center gap-1 text-[11px]">
+            <CheckCircle2 className="w-3.5 h-3.5" /> Verified &amp; Authenticated
           </span>
         </div>
-
       </div>
     </div>
   );

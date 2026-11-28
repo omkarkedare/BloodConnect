@@ -3,12 +3,13 @@ from typing import Optional
 from datetime import date, datetime, timezone
 from pydantic import BaseModel, field_validator
 
-from app.utils.enums import BloodGroup, UrgencyLevel, RequestStatus
+from app.utils.enums import BloodGroup, BloodComponent, UrgencyLevel, RequestStatus
 from app.utils.validators import validate_human_name
 
 class BloodRequestBase(BaseModel):
     patient_name: str
     blood_group: BloodGroup
+    component: BloodComponent = BloodComponent.WHOLE_BLOOD
     units_needed: int = 1
     urgency: UrgencyLevel = UrgencyLevel.NORMAL
     hospital_name: str

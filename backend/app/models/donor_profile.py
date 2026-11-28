@@ -43,6 +43,7 @@ class DonorProfile(Base):
     city: Mapped[str] = mapped_column(String(100), nullable=False)
     state: Mapped[Optional[str]] = mapped_column(String(100), nullable=True, default=None)
     is_available: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    consent_low_stock_appeals: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     last_donation_date: Mapped[Optional[datetime]] = mapped_column(Date, nullable=True, default=None)
     donation_history_status: Mapped[str] = mapped_column(
         String(32), nullable=False, default="unconfirmed"

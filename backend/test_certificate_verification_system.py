@@ -660,3 +660,62 @@ def test_rate_limiter_spoofed_forwarded_for_defense(client, db):
     finally:
         certificate_rate_limiter.requests_per_minute = orig_limit
         certificate_rate_limiter.reset()
+
+
+def test_certificate_id_stability_concurrency_and_production_qr_url(client, db, monkeypatch):
+    """
+    Verify:
+    - Repeated downloads/reopens return the exact same certificate_id
+    - Simultaneous/concurrent requests return the exact same certificate_id
+    - APP_URL production HTTPS URL is used for verification_url with zero donor PII
+    """
+    from concurrent.futures import ThreadPoolExecutor
+    from app.core.config import settings
+
+    donor = get_or_create_user(db, "qr_prod_donor@test.com", "Priya Deshmukh", UserRole.DONOR)
+    donor.phone = "9876500001"
+    donation = DonationRecord(
+        donor_id=donor.id,
+        blood_group=BloodGroup.O_POSITIVE.value,
+        units_donated=1,
+        donation_date=date(2026, 10, 28),
+        hospital_name="City Blood Bank",
+        status=DonationStatus.VERIFIED.value,
+    )
+    db.add(donation)
+    db.commit()
+    db.refresh(donation)
+
+    monkeypatch.setattr(settings, "APP_URL", "https://bloodconnect.example.org/")
+    token = create_access_token(donor.id)
+    headers = {"Authorization": f"Bearer {token}"}
+
+    # Repeated downloads return identical ID and production HTTPS verification_url without PII
+    r1 = client.get(f"/api/donations/{donation.id}/certificate", headers=headers)
+    r2 = client.get(f"/api/donations/{donation.id}/certificate", headers=headers)
+    assert r1.status_code == 200 and r2.status_code == 200
+    c1, c2 = r1.json(), r2.json()
+    assert c1["certificate_id"] == c2["certificate_id"]
+    assert c1["verification_url"] == f"https://bloodconnect.example.org/verify-certificate/{c1['certificate_id']}"
+    assert "9876500001" not in c1["verification_url"]
+    assert "qr_prod_donor" not in c1["verification_url"]
+    assert "Priya" not in c1["verification_url"]
+
+    # Simultaneous certificate fetches return identical ID
+    def fetch_cert(_):
+        return client.get(f"/api/donations/{donation.id}/certificate", headers=headers).json()["certificate_id"]
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        ids = list(pool.map(fetch_cert, range(8)))
+    assert len(set(ids)) == 1
+    assert ids[0] == c1["certificate_id"]
+
+    # Public QR verify returns validity, certificate_id, badge, and masked donor PII
+    pub = client.get(f"/api/donations/verify/{c1['certificate_id']}")
+    assert pub.status_code == 200
+    pj = pub.json()
+    assert pj["is_valid"] is True
+    assert pj["certificate_id"] == c1["certificate_id"]
+    assert pj["earned_badge_name"] == "First Lifesaver"
+    assert pj["donor_name"] != "Priya Deshmukh"
+    assert "9876500001" not in str(pj)

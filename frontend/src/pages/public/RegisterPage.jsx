@@ -209,6 +209,10 @@ export default function RegisterPage() {
             <Link to="/login" className="text-primary-600 font-bold hover:text-primary-700 hover:underline">
               Sign In
             </Link>
+            {' • '}
+            <Link to="/register-blood-centre" className="text-primary-600 font-semibold hover:underline">
+              Register a Blood Centre
+            </Link>
           </p>
         </div>
       </div>

@@ -267,7 +267,7 @@ export default function DonorCooldownCard({ eligibility, compact = false, classN
       {/* Contextual Action Links & One-Time History Confirmation */}
       {eligibility_status === 'pending_verification' && (
         <div className="mt-4 flex justify-end">
-          <Link to="/donor/donations">
+          <Link to="/donor/appointments-donations?tab=history">
             <Button variant="outline" size="sm" icon={ArrowRight}>
               View Pending Donations
             </Button>

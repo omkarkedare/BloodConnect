@@ -56,9 +56,18 @@ class DonationCertificateResponse(BaseModel):
     hospital_name: Optional[str] = None
     verification_reference: Optional[str] = None
     verifier_name: Optional[str] = None
+    verifier_display_name: Optional[str] = None
     verified_at: Optional[str] = None
     issued_at: datetime
     issuer: str = "BloodConnect Blood Donor Management System"
+    centre_name: Optional[str] = None
+    centre_address: Optional[str] = None
+    centre_city: Optional[str] = None
+    centre_state: Optional[str] = None
+    earned_badge_id: Optional[str] = None
+    earned_badge_name: Optional[str] = None
+    earned_badge_threshold: Optional[int] = None
+    verification_url: Optional[str] = None
 
     class Config:
         from_attributes = True
@@ -77,6 +86,14 @@ class PublicCertificateVerificationResponse(BaseModel):
     verification_reference: Optional[str] = None
     verified_at: Optional[str] = None
     issuer: Optional[str] = None
+    centre_name: Optional[str] = None
+    centre_address: Optional[str] = None
+    centre_city: Optional[str] = None
+    centre_state: Optional[str] = None
+    earned_badge_id: Optional[str] = None
+    earned_badge_name: Optional[str] = None
+    earned_badge_threshold: Optional[int] = None
+    verification_url: Optional[str] = None
     is_authenticated_view: bool = False
     name_verified: Optional[bool] = None
     message: str

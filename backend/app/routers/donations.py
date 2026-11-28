@@ -133,6 +133,40 @@ MAX_CERTIFICATE_ID_LEN = 64
 CERTIFICATE_ID_REGEX = re.compile(r"^BC-CERT-(\d{8})-(\d{1,7})-([A-Fa-f0-9]{8})$")
 
 
+def _resolve_donation_centre(db: Session, donation: DonationRecord):
+    from app.models.blood_centre import BloodCentre
+
+    if donation.centre_id:
+        c = db.query(BloodCentre).filter(BloodCentre.id == donation.centre_id).first()
+        if c:
+            return c
+    if donation.hospital_name:
+        return db.query(BloodCentre).filter(BloodCentre.name == donation.hospital_name).first()
+    return None
+
+
+def _is_centre_staff_for_donation(db: Session, user: User, donation: DonationRecord) -> bool:
+    """Return True when user is an active, approved blood centre staff member for this donation's centre."""
+    from app.models.blood_centre import BloodCentreStaff
+    from app.utils.enums import BloodCentreStatus
+
+    if user.role != UserRole.BLOOD_CENTRE.value or not user.is_active:
+        return False
+    staff = (
+        db.query(BloodCentreStaff)
+        .filter(BloodCentreStaff.user_id == user.id, BloodCentreStaff.is_active == True)
+        .first()
+    )
+    if not staff or not staff.centre or not staff.centre.is_active:
+        return False
+    if staff.centre.status != BloodCentreStatus.APPROVED.value:
+        return False
+    return bool(
+        (donation.centre_id is not None and donation.centre_id == staff.centre_id)
+        or (donation.hospital_name and donation.hospital_name == staff.centre.name)
+    )
+
+
 def verify_certificate_record(
     certificate_id: str,
     db: Session,
@@ -200,7 +234,7 @@ def verify_certificate_record(
     masked_name = mask_donor_name(raw_donor_name)
     bg_val = donation.blood_group.value if hasattr(donation.blood_group, "value") else str(donation.blood_group)
 
-    # Check if request is authenticated as owner donor or admin
+    # Check if request is authenticated as owner donor, admin, or owning blood centre staff
     is_authenticated_viewer = False
     if current_user:
         is_owner = (donation.donor_id == current_user.id)
@@ -209,7 +243,8 @@ def verify_certificate_record(
             and bool(current_user.is_active)
             and bool(current_user.is_verified)
         )
-        if is_owner or is_admin:
+        is_centre_staff = _is_centre_staff_for_donation(db, current_user, donation)
+        if is_owner or is_admin or is_centre_staff:
             is_authenticated_viewer = True
 
     # Check optional name verification request (by holder of certificate)
@@ -219,7 +254,10 @@ def verify_certificate_record(
         norm_record = re.sub(r"\s+", " ", raw_donor_name.strip().lower())
         name_matched = (norm_input == norm_record)
 
-    expected_cert_id = generate_certificate_id(donation.id, donation.donor_id, str(donation.donation_date))
+    expected_cert_id = donation.certificate_id or generate_certificate_id(donation.id, donation.donor_id, str(donation.donation_date))
+    centre = _resolve_donation_centre(db, donation)
+    from app.services.achievements import calculate_badge_for_donation
+    badge = calculate_badge_for_donation(donation.donor_id, donation, db)
 
     # PRIVACY DATA MINIMIZATION:
     # Full unmasked details only for authenticated owner or admin
@@ -238,6 +276,13 @@ def verify_certificate_record(
             verification_reference=ref_num,
             verified_at=verified_at,
             issuer="BloodConnect Blood Donor Management System",
+            centre_name=centre.name if centre else donation.hospital_name,
+            centre_address=centre.address if centre else None,
+            centre_city=centre.city if centre else None,
+            centre_state=centre.state if centre else None,
+            earned_badge_id=badge["id"] if badge else None,
+            earned_badge_name=badge["name"] if badge else None,
+            earned_badge_threshold=badge["threshold"] if badge else None,
             is_authenticated_view=True,
             name_verified=True,
             message="Certificate is authentic and officially verified by BloodConnect.",
@@ -268,6 +313,13 @@ def verify_certificate_record(
         verification_reference=None,      # Withheld from public for privacy
         verified_at=None,                 # Withheld from public for privacy
         issuer="BloodConnect Blood Donor Management System",
+        centre_name=centre.name if centre else None,
+        centre_address=centre.address if centre else None,
+        centre_city=centre.city if centre else None,
+        centre_state=centre.state if centre else None,
+        earned_badge_id=badge["id"] if badge else None,
+        earned_badge_name=badge["name"] if badge else None,
+        earned_badge_threshold=badge["threshold"] if badge else None,
         is_authenticated_view=False,
         name_verified=name_matched,
         message=msg,
@@ -320,14 +372,15 @@ def get_donation_certificate(
     if not donation:
         raise HTTPException(status_code=404, detail="Donation record not found.")
 
-    # Authorization: Owning donor or admin only
+    # Authorization: Owning donor, verified admin, or approved blood centre staff for this donation
     is_owner = (donation.donor_id == current_user.id and current_user.role == UserRole.DONOR.value)
     is_admin = (
         current_user.role == UserRole.ADMIN.value
         and bool(current_user.is_active)
         and bool(current_user.is_verified)
     )
-    if not (is_owner or is_admin):
+    is_centre_staff = _is_centre_staff_for_donation(db, current_user, donation)
+    if not (is_owner or is_admin or is_centre_staff):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="You are not authorized to view or download this certificate.",
@@ -345,17 +398,47 @@ def get_donation_certificate(
     donor_name = donor_user.full_name if donor_user else "Valued Blood Donor"
 
     verifier_user = donation.verifier if hasattr(donation, "verifier") and donation.verifier else None
-    verifier_name = verifier_user.full_name if verifier_user else "Authorized Medical Admin"
+    verifier_display_name = verifier_user.full_name if verifier_user else "Authorized Medical Admin"
+    verifier_name = verifier_display_name
+    centre = _resolve_donation_centre(db, donation)
+    if centre and verifier_user:
+        verifier_name = f"{centre.name} ({verifier_user.full_name})"
+    elif centre:
+        verifier_name = centre.name
+
+    from app.services.achievements import calculate_badge_for_donation
+    badge = calculate_badge_for_donation(donation.donor_id, donation, db)
 
     ref_num, verified_at = extract_verification_details(donation.notes)
 
-    cert_id = generate_certificate_id(
-        donation_id=donation.id,
-        donor_id=donation.donor_id,
-        donation_date=str(donation.donation_date),
-    )
+    cert_id = donation.certificate_id
+    if not cert_id:
+        locked = (
+            db.query(DonationRecord)
+            .filter(DonationRecord.id == donation.id)
+            .with_for_update()
+            .first()
+        )
+        if locked and locked.certificate_id:
+            cert_id = locked.certificate_id
+        else:
+            cert_id = generate_certificate_id(
+                donation_id=donation.id,
+                donor_id=donation.donor_id,
+                donation_date=str(donation.donation_date),
+            )
+            if locked:
+                locked.certificate_id = cert_id
+                db.add(locked)
+                db.commit()
+                db.refresh(locked)
+                donation = locked
 
     bg_val = donation.blood_group.value if hasattr(donation.blood_group, "value") else str(donation.blood_group)
+    from app.core.config import settings
+    from urllib.parse import quote
+    app_base = (settings.APP_URL or "").strip().rstrip("/")
+    ver_url = f"{app_base}/verify-certificate/{quote(cert_id)}" if app_base else f"/verify-certificate/{quote(cert_id)}"
 
     return DonationCertificateResponse(
         certificate_id=cert_id,
@@ -365,12 +448,21 @@ def get_donation_certificate(
         blood_group=bg_val,
         units_donated=donation.units_donated or 1,
         donation_date=donation.donation_date,
-        hospital_name=donation.hospital_name,
+        hospital_name=centre.name if centre else donation.hospital_name,
         verification_reference=ref_num,
         verifier_name=verifier_name,
+        verifier_display_name=verifier_display_name,
         verified_at=verified_at,
         issued_at=datetime.now(timezone.utc),
         issuer="BloodConnect Blood Donor Management System",
+        centre_name=centre.name if centre else donation.hospital_name,
+        centre_address=centre.address if centre else None,
+        centre_city=centre.city if centre else None,
+        centre_state=centre.state if centre else None,
+        earned_badge_id=badge["id"] if badge else None,
+        earned_badge_name=badge["name"] if badge else None,
+        earned_badge_threshold=badge["threshold"] if badge else None,
+        verification_url=ver_url,
     )
 
 @router.post("/", response_model=DonationRecordModel)

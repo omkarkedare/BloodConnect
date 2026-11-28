@@ -10,10 +10,7 @@ import {
   XCircle, 
   ArrowRight, 
   UserCheck, 
-  ShieldAlert,
-  Award,
-  Calendar,
-  MapPin
+  ShieldAlert
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import StatCard from '../../components/ui/StatCard';
@@ -22,7 +19,6 @@ import Spinner from '../../components/ui/Spinner';
 import Alert from '../../components/ui/Alert';
 import Badge from '../../components/ui/Badge';
 import Button from '../../components/ui/Button';
-import DonationCertificateModal from '../../components/donor/DonationCertificateModal';
 import DonorAchievementsCard from '../../components/donor/DonorAchievementsCard';
 import DonorCooldownCard from '../../components/donor/DonorCooldownCard';
 
@@ -42,7 +38,6 @@ export default function DonorDashboard() {
   const [eligibility, setEligibility] = useState(null);
   const [donations, setDonations] = useState([]);
   const [achievements, setAchievements] = useState(null);
-  const [selectedDonationId, setSelectedDonationId] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
@@ -307,7 +302,7 @@ export default function DonorDashboard() {
               label="Total Donations" 
               value={stats.totalDonations.toString()} 
               color="primary" 
-              to="/donor/donations" 
+              to="/donor/appointments-donations?tab=history" 
             />
             <StatCard 
               icon={FileText} 
@@ -339,82 +334,31 @@ export default function DonorDashboard() {
           {/* Donor Recognition & Achievements Section */}
           <DonorAchievementsCard achievements={achievements} />
 
-          {/* Quick Action & Verified Certificate Spotlight */}
-          {latestVerifiedDonation ? (
-            <Card className="p-6 bg-gradient-to-r from-red-50/60 via-amber-50/40 to-white border-red-200">
-              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-                <div className="flex items-center gap-3.5">
-                  <div className="w-12 h-12 rounded-xl bg-red-100 text-red-700 flex items-center justify-center shrink-0 shadow-xs">
-                    <Award className="w-6 h-6" />
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-bold uppercase tracking-wider text-red-800">Verified Donation</span>
-                      <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold bg-emerald-100 text-emerald-800">
-                        Official Certificate Available
-                      </span>
-                    </div>
-                    <h3 className="text-base font-bold text-surface-900 mt-0.5">
-                      {latestVerifiedDonation.blood_group} Blood Donation ({latestVerifiedDonation.units_donated || 1} Unit)
-                    </h3>
-                    <div className="flex flex-wrap items-center gap-x-3 text-xs text-surface-600 mt-1">
-                      <span className="flex items-center gap-1">
-                        <Calendar className="w-3.5 h-3.5 text-surface-400" />
-                        {new Date(latestVerifiedDonation.donation_date).toLocaleDateString()}
-                      </span>
-                      {latestVerifiedDonation.hospital_name && (
-                        <span className="flex items-center gap-1">
-                          <MapPin className="w-3.5 h-3.5 text-surface-400" />
-                          {latestVerifiedDonation.hospital_name}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-3 w-full sm:w-auto">
-                  <Button
-                    variant="primary"
-                    size="sm"
-                    icon={Award}
-                    onClick={() => setSelectedDonationId(latestVerifiedDonation.id)}
-                    className="bg-red-600 hover:bg-red-700 text-white shadow-xs w-full sm:w-auto"
-                  >
-                    View Certificate
-                  </Button>
-                  <Link to="/donor/donations" className="hidden sm:inline-block">
-                    <Button variant="outline" size="sm">
-                      All Donations
-                    </Button>
-                  </Link>
-                </div>
+          {/* Quick Action: Explore Requests & Appointments */}
+          <Card className="flex flex-col sm:flex-row items-center justify-between gap-4 p-6 bg-surface-50 border-surface-200">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-primary-100 text-primary-600 flex items-center justify-center shrink-0">
+                <Activity className="w-5 h-5" />
               </div>
-            </Card>
-          ) : (
-            <Card className="flex flex-col sm:flex-row items-center justify-between gap-4 p-6 bg-surface-50 border-surface-200">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-primary-100 text-primary-600 flex items-center justify-center shrink-0">
-                  <Activity className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className="text-base font-bold text-surface-900">Explore Open Blood Requests</h3>
-                  <p className="text-xs text-surface-500 mt-0.5">Check for patients in your city currently in need of blood donations.</p>
-                </div>
+              <div>
+                <h3 className="text-base font-bold text-surface-900">Explore Open Blood Requests</h3>
+                <p className="text-xs text-surface-500 mt-0.5">Check for patients in your city currently in need of blood donations, or manage appointments &amp; certificates.</p>
               </div>
-              <Link to="/donor/requests" className="shrink-0 w-full sm:w-auto">
+            </div>
+            <div className="flex flex-wrap gap-2 shrink-0 w-full sm:w-auto">
+              <Link to="/donor/requests" className="w-full sm:w-auto">
                 <Button variant="outline" size="sm" icon={ArrowRight} className="w-full sm:w-auto">
                   Browse Active Requests
                 </Button>
               </Link>
-            </Card>
-          )}
+              <Link to="/donor/appointments-donations" className="w-full sm:w-auto">
+                <Button variant="primary" size="sm" className="w-full sm:w-auto">
+                  Appointments &amp; Donations
+                </Button>
+              </Link>
+            </div>
+          </Card>
 
-          {/* Donation Certificate Modal */}
-          <DonationCertificateModal
-            donationId={selectedDonationId}
-            isOpen={!!selectedDonationId}
-            onClose={() => setSelectedDonationId(null)}
-          />
         </>
       )}
     </div>

@@ -12,6 +12,14 @@ from app.models.blood_request import BloodRequest
 from app.models.donor_response import DonorResponse
 from app.models.donation_record import DonationRecord
 from app.models.notification import Notification
+from app.models.blood_centre import (
+    BloodCentre,
+    BloodCentreStaff,
+    BloodInventoryBatch,
+    StockReservation,
+    LowStockAppeal,
+    DonorAppointment,
+)
 
 __all__ = [
     "User",
@@ -20,4 +28,10 @@ __all__ = [
     "DonorResponse",
     "DonationRecord",
     "Notification",
+    "BloodCentre",
+    "BloodCentreStaff",
+    "BloodInventoryBatch",
+    "StockReservation",
+    "LowStockAppeal",
+    "DonorAppointment",
 ]

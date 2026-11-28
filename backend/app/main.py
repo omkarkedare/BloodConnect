@@ -1,12 +1,27 @@
+import asyncio
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import settings
-from app.database.database import test_db_connection
-from app.routers import health, auth, donors, blood_requests, responses, donations, admin, notifications
+from app.database.database import SessionLocal, test_db_connection
+from app.routers import health, auth, donors, blood_requests, responses, donations, admin, notifications, blood_centres
+from app.services.blood_centre import process_due_centre_fallbacks
 import app.models  # noqa: F401 — register all models with Base.metadata
+
+
+async def _fallback_scheduler_loop(interval_seconds: int = 60):
+    """Run startup recovery + 60-second fallback checks cleanly until cancelled."""
+    while True:
+        db = SessionLocal()
+        try:
+            process_due_centre_fallbacks(db)
+        except Exception as exc:
+            print(f"  ⚠️  Fallback scheduler pass error: {exc}")
+        finally:
+            db.close()
+        await asyncio.sleep(interval_seconds)
 
 
 @asynccontextmanager
@@ -31,8 +46,16 @@ async def lifespan(app: FastAPI):
     print("  📖 ReDoc: http://localhost:8000/redoc")
     print("=" * 60 + "\n")
 
+    scheduler_task = asyncio.create_task(_fallback_scheduler_loop(60)) if db_ok else None
+
     yield
 
+    if scheduler_task:
+        scheduler_task.cancel()
+        try:
+            await scheduler_task
+        except asyncio.CancelledError:
+            pass
     # Shutdown
     print("\nShutting down Blood Donor Management System...")
 
@@ -64,6 +87,7 @@ app.include_router(blood_requests.router, prefix="/api/blood-requests", tags=["B
 app.include_router(responses.router, prefix="/api/responses", tags=["Responses"])
 app.include_router(donations.router, prefix="/api/donations", tags=["Donations"])
 app.include_router(admin.router, prefix="/api/admin", tags=["Admin"])
+app.include_router(blood_centres.router, prefix="/api/blood-centres", tags=["Blood Centres"])
 app.include_router(notifications.router, prefix="/api/notifications", tags=["Notifications"])
 
 

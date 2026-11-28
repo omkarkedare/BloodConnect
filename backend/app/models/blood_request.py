@@ -50,6 +50,15 @@ class BloodRequest(Base):
         nullable=False,
         default=RequestStatus.OPEN.value,
     )
+    component: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="whole_blood"
+    )
+    routing_mode: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="blood_centre_first"
+    )
+    centre_fallback_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime, nullable=True, default=None
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime, nullable=False, default=lambda: datetime.now(timezone.utc)
     )

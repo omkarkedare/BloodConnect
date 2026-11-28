@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { FileText, MapPin, Calendar, Activity, Check, X, Users, AlertCircle, Clock, CheckCircle2 } from 'lucide-react';
+import { FileText, MapPin, Calendar, Activity, Check, X, Users, AlertCircle, Clock, CheckCircle2, Droplet, Phone, Mail, ShieldCheck } from 'lucide-react';
 import requestService from '../../services/requestService';
 import responseService from '../../services/responseService';
 import Card from '../../components/ui/Card';
@@ -16,6 +16,13 @@ export default function RequesterRequestDetail() {
   const [request, setRequest] = useState(null);
   const [matches, setMatches] = useState([]);
   const [responses, setResponses] = useState([]);
+  const [matchingCentres, setMatchingCentres] = useState([]);
+  const [reservations, setReservations] = useState([]);
+  const [selectedCentre, setSelectedCentre] = useState(null);
+  const [reserveUnits, setReserveUnits] = useState(1);
+  const [reserveNotes, setReserveNotes] = useState('');
+  const [reserving, setReserving] = useState(false);
+  const [actionAlert, setActionAlert] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
@@ -30,18 +37,51 @@ export default function RequesterRequestDetail() {
       
       const reqRes = await requestService.getRequest(id);
       setRequest(reqRes.data);
+      setReserveUnits(reqRes.data?.units_needed || 1);
 
-      const [matchRes, respRes] = await Promise.all([
+      const [matchRes, centresRes, resvRes, respRes] = await Promise.all([
         requestService.getMatches(id).catch(() => ({ data: [] })),
+        requestService.getMatchingCentres(id).catch(() => ({ data: [] })),
+        requestService.getReservations(id).catch(() => ({ data: [] })),
         requestService.getResponses(id).catch(() => ({ data: [] }))
       ]);
 
       setMatches(matchRes.data);
+      setMatchingCentres(centresRes.data || []);
+      setReservations(resvRes.data || []);
       setResponses(respRes.data);
     } catch (err) {
       setError('Failed to fetch request details.');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleConfirmCentreReservation = async (e) => {
+    e.preventDefault();
+    if (!selectedCentre) return;
+    setReserving(true);
+    setActionAlert(null);
+    try {
+      await requestService.selectCentre(id, {
+        centre_id: selectedCentre.centre_id,
+        units: Number(reserveUnits) || 1,
+        notes: reserveNotes.trim() || null,
+      });
+      setActionAlert({
+        type: 'success',
+        message: `Reservation request sent to ${selectedCentre.centre_name}. The blood centre will review and confirm stock.`,
+      });
+      setSelectedCentre(null);
+      setReserveNotes('');
+      fetchData();
+    } catch (err) {
+      setActionAlert({
+        type: 'error',
+        message: err.response?.data?.detail || 'Failed to submit centre reservation.',
+      });
+    } finally {
+      setReserving(false);
     }
   };
 
@@ -195,6 +235,188 @@ export default function RequesterRequestDetail() {
                 <h4 className="font-semibold text-surface-700 mb-2">Additional Information</h4>
                 <p className="text-surface-600">{request.description}</p>
               </div>
+            )}
+          </Card>
+
+          <Card className="p-6">
+            <div className="flex items-center justify-between gap-2 mb-4 flex-wrap">
+              <h3 className="text-lg font-bold text-surface-900 flex items-center gap-2">
+                <Droplet className="w-5 h-5 text-primary-500" /> Blood Centre Matching &amp; Reservations
+              </h3>
+              <Badge color="info">
+                Routing: {(request.routing_mode || 'blood_centre_first').replace(/_/g, ' ').toUpperCase()}
+              </Badge>
+            </div>
+
+            {reservations.length > 0 && (
+              <div className="mb-5 space-y-3">
+                <h4 className="text-xs font-semibold uppercase tracking-wider text-surface-500">Your Centre Reservations</h4>
+                {reservations.map((resv) => (
+                  <div key={resv.id} className="p-4 rounded-lg border border-surface-200 bg-surface-50 flex flex-col gap-2">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-semibold text-surface-900">
+                          Reservation #{resv.id} • {resv.centre_name || `Centre #${resv.centre_id}`}
+                        </span>
+                        {resv.centre_status === 'approved' && (
+                          <Badge color="success">
+                            <ShieldCheck className="w-3 h-3 mr-1 inline" /> Verified &amp; Approved
+                          </Badge>
+                        )}
+                        <Badge color={
+                          resv.status === 'issued' || resv.status === 'reserved' ? 'success' :
+                          resv.status === 'partially_issued' ? 'info' :
+                          resv.status === 'pending_centre' ? 'warning' : 'error'
+                        }>
+                          {resv.status === 'pending_centre' && resv.is_confirmed
+                            ? 'CONFIRMED BY CENTRE (AWAITING STOCK RESERVATION)'
+                            : resv.status.replace(/_/g, ' ').toUpperCase()}
+                        </Badge>
+                      </div>
+                      <span className="text-xs text-surface-500">
+                        {resv.created_at ? new Date(resv.created_at).toLocaleString() : ''}
+                      </span>
+                    </div>
+                    {(resv.centre_address || resv.centre_city || resv.centre_state) && (
+                      <p className="text-xs text-surface-600 flex items-center gap-1.5">
+                        <MapPin className="w-3.5 h-3.5 text-surface-400 shrink-0" />
+                        {[resv.centre_address, resv.centre_city, resv.centre_state].filter(Boolean).join(', ')}
+                      </p>
+                    )}
+                    <div className="flex flex-wrap items-center gap-4 text-xs">
+                      {resv.centre_phone && (
+                        <a href={`tel:${resv.centre_phone}`} className="inline-flex items-center gap-1 text-primary-700 font-semibold hover:underline">
+                          <Phone className="w-3.5 h-3.5" /> Call: {resv.centre_phone}
+                        </a>
+                      )}
+                      {resv.centre_email && (
+                        <a href={`mailto:${resv.centre_email}`} className="inline-flex items-center gap-1 text-primary-700 font-semibold hover:underline">
+                          <Mail className="w-3.5 h-3.5" /> Email: {resv.centre_email}
+                        </a>
+                      )}
+                    </div>
+                    <p className="text-xs text-surface-600">
+                      Requested: {resv.units_requested} unit(s) • Reserved: {resv.units_reserved} • Issued: {resv.units_issued}
+                    </p>
+                    {resv.status === 'declined' && resv.notes && (
+                      <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-md px-2.5 py-1.5">
+                        Centre declined — your request remains open. {resv.notes}
+                      </p>
+                    )}
+                    <p className="text-xs text-surface-500">
+                      Fee Step: No online charge (policy pending owner approval)
+                    </p>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <h4 className="text-xs font-semibold uppercase tracking-wider text-surface-500 mb-3">
+              Matching Approved Blood Centres
+            </h4>
+            {matchingCentres.length === 0 ? (
+              <p className="text-sm text-surface-500">
+                No other approved blood centres currently have usable matching stock. Eligible donors are notified automatically according to priority fallback timing (Normal: 20 min, Urgent: 15 min, Critical: Immediate parallel).
+              </p>
+            ) : (
+              <div className="space-y-3">
+                {matchingCentres.map((centre) => {
+                  const alreadySelected = reservations.some(
+                    (r) => r.centre_id === centre.centre_id && ['pending_centre', 'reserved', 'partially_issued'].includes(r.status)
+                  );
+                  return (
+                    <div key={centre.centre_id} className="p-4 rounded-lg border border-surface-200 bg-white flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-semibold text-surface-900">{centre.centre_name}</span>
+                          <Badge color="success">
+                            <ShieldCheck className="w-3 h-3 mr-1 inline" /> Verified &amp; Approved
+                          </Badge>
+                          {centre.same_city && <Badge color="info">Same City</Badge>}
+                          <Badge color="primary">{centre.usable_units} Usable Unit(s) • {(request.component || 'whole_blood').toUpperCase()}</Badge>
+                        </div>
+                        <p className="text-xs text-surface-600 flex items-center gap-1.5">
+                          <MapPin className="w-3.5 h-3.5 text-surface-400 shrink-0" />
+                          {centre.address}, {centre.city}{centre.state ? `, ${centre.state}` : ''}
+                        </p>
+                        <div className="flex flex-wrap items-center gap-4 text-xs pt-0.5">
+                          {centre.contact_phone && (
+                            <a href={`tel:${centre.contact_phone}`} className="inline-flex items-center gap-1 text-primary-700 font-semibold hover:underline">
+                              <Phone className="w-3.5 h-3.5" /> Call: {centre.contact_phone}
+                            </a>
+                          )}
+                          {centre.email && (
+                            <a href={`mailto:${centre.email}`} className="inline-flex items-center gap-1 text-primary-700 font-semibold hover:underline">
+                              <Mail className="w-3.5 h-3.5" /> Email: {centre.email}
+                            </a>
+                          )}
+                        </div>
+                      </div>
+                      {request.status === 'open' && !alreadySelected && (
+                        <Button
+                          size="sm"
+                          onClick={() => {
+                            setSelectedCentre(centre);
+                            setReserveUnits(Math.min(request.units_needed || 1, centre.usable_units || 1));
+                          }}
+                        >
+                          Select &amp; Reserve
+                        </Button>
+                      )}
+                      {alreadySelected && <Badge color="info">Selected</Badge>}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {actionAlert && (
+              <div className={`mt-3 p-3 rounded-lg text-sm font-medium ${actionAlert.type === 'success' ? 'bg-green-50 text-green-700 border border-green-200' : 'bg-red-50 text-red-700 border border-red-200'}`}>
+                {actionAlert.message}
+              </div>
+            )}
+
+            {selectedCentre && (
+              <form onSubmit={handleConfirmCentreReservation} className="mt-5 p-4 rounded-xl border-2 border-primary-200 bg-primary-50/40 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h4 className="font-bold text-surface-900 text-sm">
+                    Confirm Reservation at {selectedCentre.centre_name}
+                  </h4>
+                  <button type="button" onClick={() => setSelectedCentre(null)} className="text-xs text-surface-500 hover:text-surface-800 cursor-pointer">
+                    Cancel
+                  </button>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-surface-700 mb-1">Units to Reserve *</label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={Math.min(request.units_needed || 1, selectedCentre.usable_units || 1)}
+                      value={reserveUnits}
+                      onChange={(e) => setReserveUnits(e.target.value)}
+                      className="w-full px-3 py-2 text-sm border border-surface-300 rounded-lg bg-white"
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-surface-700 mb-1">Notes for Centre (optional)</label>
+                    <input
+                      type="text"
+                      value={reserveNotes}
+                      onChange={(e) => setReserveNotes(e.target.value)}
+                      placeholder="e.g., Ward / patient reference"
+                      className="w-full px-3 py-2 text-sm border border-surface-300 rounded-lg bg-white"
+                    />
+                  </div>
+                </div>
+                <div className="p-3 rounded-lg bg-white border border-surface-200 text-xs text-surface-600">
+                  <span className="font-semibold text-surface-800">Fee &amp; Payment Step (Placeholder):</span> ₹0 due now — no charges or payment gateway active until centre fee policy is approved.
+                </div>
+                <Button type="submit" size="sm" disabled={reserving}>
+                  {reserving ? 'Submitting Reservation...' : 'Confirm Blood Centre Reservation'}
+                </Button>
+              </form>
             )}
           </Card>
 

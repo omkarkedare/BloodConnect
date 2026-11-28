@@ -24,6 +24,7 @@ class Settings(BaseSettings):
 
     # Security & Rate Limiting
     CERTIFICATE_VERIFY_RATE_LIMIT_PER_MINUTE: int = 60
+    APP_URL: str = ""
 
     # CORS
     CORS_ORIGINS: str = "http://localhost:5173,http://localhost:3000"

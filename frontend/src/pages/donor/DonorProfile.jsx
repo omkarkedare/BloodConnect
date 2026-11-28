@@ -23,7 +23,6 @@ import Spinner from '../../components/ui/Spinner';
 import Alert from '../../components/ui/Alert';
 import Badge from '../../components/ui/Badge';
 import StatusBadge from '../../components/ui/StatusBadge';
-import DonationCertificateModal from '../../components/donor/DonationCertificateModal';
 import DonorAchievementsCard from '../../components/donor/DonorAchievementsCard';
 import DonorCooldownCard from '../../components/donor/DonorCooldownCard';
 import { BLOOD_GROUPS } from '../../utils/constants';
@@ -343,10 +342,6 @@ export default function DonorProfile() {
               <span className="text-xs text-emerald-700 font-medium block">Verified</span>
               <span className="text-xl font-extrabold text-emerald-600">{verifiedDonations.length}</span>
             </div>
-            <div className="bg-white px-4 py-3 rounded-xl border border-surface-200 text-center min-w-[100px] shadow-xs">
-              <span className="text-xs text-amber-700 font-medium block">Certificates</span>
-              <span className="text-xl font-extrabold text-amber-600">{verifiedDonations.length}</span>
-            </div>
             <div className="bg-white px-4 py-3 rounded-xl border border-surface-200 text-center min-w-[110px] shadow-xs">
               <span className="text-xs text-purple-700 font-medium block">Recognition</span>
               <span className="text-sm font-extrabold text-purple-900 block mt-0.5 truncate max-w-[110px]" title={achievements.highest_badge?.name || 'New Donor'}>
@@ -418,21 +413,6 @@ export default function DonorProfile() {
             }`}
           >
             Medical & Location Profile
-          </button>
-          <button
-            onClick={() => setActiveTab('donations')}
-            className={`pb-3 text-sm font-semibold transition-colors cursor-pointer relative flex items-center gap-2 ${
-              activeTab === 'donations'
-                ? 'text-primary-600 border-b-2 border-primary-600'
-                : 'text-surface-500 hover:text-surface-800'
-            }`}
-          >
-            Donation History & Certificates
-            {verifiedDonations.length > 0 && (
-              <span className="px-2 py-0.5 rounded-full text-xs bg-emerald-100 text-emerald-700 font-bold">
-                {verifiedDonations.length}
-              </span>
-            )}
           </button>
           <button
             onClick={() => setActiveTab('achievements')}
@@ -718,94 +698,10 @@ export default function DonorProfile() {
         </Card>
       )}
 
-      {/* TAB 2: Donation History & Certificates */}
-      {activeTab === 'donations' && (
-        <div className="space-y-6">
-          {donations.length === 0 ? (
-            <Card className="py-16 text-center">
-              <Heart className="w-12 h-12 text-surface-300 mx-auto mb-3" />
-              <h3 className="text-base font-bold text-surface-800">No Donations Recorded Yet</h3>
-              <p className="text-xs text-surface-500 max-w-sm mx-auto mt-1 mb-5">
-                Once you donate blood and the hospital verifies your contribution, your verified history and appreciation certificates will appear here.
-              </p>
-              <Link to="/donor/requests">
-                <Button variant="primary" size="sm">
-                  Browse Emergency Requests
-                </Button>
-              </Link>
-            </Card>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {donations.map(donation => {
-                const statusStr = (donation.status?.value || donation.status || '').toLowerCase();
-                const isVerified = statusStr === 'verified';
-
-                return (
-                  <Card key={donation.id} className="flex flex-col p-5">
-                    <div className="flex justify-between items-start mb-3">
-                      <div>
-                        <div className="flex items-center gap-1.5">
-                          <Droplets className="w-4 h-4 text-red-600" />
-                          <span className="font-bold text-surface-900 text-sm">
-                            {donation.blood_group} Donation
-                          </span>
-                        </div>
-                        <span className="text-xs text-surface-500">
-                          {donation.units_donated || 1} Unit{(donation.units_donated || 1) > 1 ? 's' : ''}
-                        </span>
-                      </div>
-                      <StatusBadge status={statusStr} />
-                    </div>
-
-                    <div className="space-y-2 mb-4 text-xs text-surface-600 flex-1">
-                      <div className="flex items-center gap-2">
-                        <Calendar className="w-3.5 h-3.5 text-surface-400" />
-                        <span>Date: {new Date(donation.donation_date).toLocaleDateString()}</span>
-                      </div>
-                      {donation.hospital_name && (
-                        <div className="flex items-start gap-2">
-                          <MapPin className="w-3.5 h-3.5 text-surface-400 mt-0.5" />
-                          <span className="font-medium text-surface-700">{donation.hospital_name}</span>
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="pt-3 border-t border-surface-100 flex items-center justify-between">
-                      {isVerified ? (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          icon={Award}
-                          onClick={() => setSelectedDonationId(donation.id)}
-                          className="w-full text-red-700 border-red-200 hover:bg-red-50 text-xs"
-                        >
-                          View Certificate
-                        </Button>
-                      ) : (
-                        <span className="text-[11px] text-surface-400 italic">
-                          Certificate available upon verification
-                        </span>
-                      )}
-                    </div>
-                  </Card>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* TAB 3: Badges & Achievements */}
+      {/* TAB 2: Badges & Achievements */}
       {activeTab === 'achievements' && (
         <DonorAchievementsCard achievements={achievements} />
       )}
-
-      {/* Certificate Modal */}
-      <DonationCertificateModal
-        donationId={selectedDonationId}
-        isOpen={!!selectedDonationId}
-        onClose={() => setSelectedDonationId(null)}
-      />
 
     </div>
   );

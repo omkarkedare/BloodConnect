@@ -268,6 +268,13 @@ def verify_donation(
     donation.status = DonationStatus.VERIFIED.value
     donation.verified_by = admin_user.id
     donation.donation_date = actual_date
+    if not donation.certificate_id and actual_date:
+        from app.routers.donations import generate_certificate_id
+        donation.certificate_id = generate_certificate_id(
+            donation_id=donation.id,
+            donor_id=donation.donor_id,
+            donation_date=str(actual_date),
+        )
     if verification_in.hospital_name and verification_in.hospital_name.strip():
         donation.hospital_name = verification_in.hospital_name.strip()
 
@@ -480,4 +487,244 @@ def get_dashboard_stats(
         "total_requests": total_requests,
         "donors_in_cooldown": donors_in_cooldown,
         "donors_review_required": donors_review_required,
+    }
+
+
+@router.get("/blood-centres")
+def list_all_blood_centres(
+    status_filter: Optional[str] = Query(None, alias="status"),
+    db: Session = Depends(get_db),
+    admin_user: User = Depends(get_current_admin_user),
+) -> Any:
+    """List all registered blood centres for admin licence verification and oversight."""
+    from app.models.blood_centre import BloodCentre
+    from app.schemas.blood_centre import BloodCentreResponse
+
+    query = db.query(BloodCentre)
+    if status_filter:
+        query = query.filter(BloodCentre.status == status_filter)
+    rows = query.order_by(BloodCentre.created_at.desc()).all()
+    return [BloodCentreResponse.model_validate(c) for c in rows]
+
+
+@router.put("/blood-centres/{centre_id}/approve")
+def approve_blood_centre(
+    centre_id: int,
+    db: Session = Depends(get_db),
+    admin_user: User = Depends(get_current_admin_user),
+) -> Any:
+    """Verify blood centre licence and approve operational access."""
+    from app.models.blood_centre import BloodCentre
+    from app.schemas.blood_centre import BloodCentreResponse
+    from app.utils.enums import BloodCentreStatus
+
+    centre = db.query(BloodCentre).filter(BloodCentre.id == centre_id).first()
+    if not centre:
+        raise HTTPException(status_code=404, detail="Blood centre not found.")
+    if centre.licence_expiry_date is not None and centre.licence_expiry_date < date.today():
+        raise HTTPException(status_code=400, detail="Cannot approve a blood centre with an expired licence.")
+
+    centre.status = BloodCentreStatus.APPROVED.value
+    centre.approved_by = admin_user.id
+    centre.approved_at = datetime.now(timezone.utc)
+    centre.rejection_reason = None
+    centre.is_active = True
+    if centre.owner_user:
+        centre.owner_user.is_verified = True
+        centre.owner_user.is_active = True
+
+    db.add(
+        Notification(
+            user_id=centre.owner_user_id,
+            type=NotificationType.CENTRE_APPROVED.value,
+            title="Blood Centre Approved",
+            message=f"{centre.name} (Licence {centre.licence_number}) has been approved by Admin.",
+            link="/blood-centre/dashboard",
+        )
+    )
+    db.add(centre)
+    db.commit()
+    db.refresh(centre)
+    return BloodCentreResponse.model_validate(centre)
+
+
+@router.put("/blood-centres/{centre_id}/reject")
+def reject_blood_centre(
+    centre_id: int,
+    reason: str = Query(..., min_length=3, max_length=500),
+    db: Session = Depends(get_db),
+    admin_user: User = Depends(get_current_admin_user),
+) -> Any:
+    """Reject a blood centre registration with audit reason."""
+    from app.models.blood_centre import BloodCentre
+    from app.schemas.blood_centre import BloodCentreResponse
+    from app.utils.enums import BloodCentreStatus
+
+    centre = db.query(BloodCentre).filter(BloodCentre.id == centre_id).first()
+    if not centre:
+        raise HTTPException(status_code=404, detail="Blood centre not found.")
+
+    centre.status = BloodCentreStatus.REJECTED.value
+    centre.rejection_reason = reason.strip()
+    db.add(
+        Notification(
+            user_id=centre.owner_user_id,
+            type=NotificationType.CENTRE_REJECTED.value,
+            title="Blood Centre Registration Rejected",
+            message=f"{centre.name} registration was rejected: {reason.strip()}",
+            link="/blood-centre/dashboard",
+        )
+    )
+    db.add(centre)
+    db.commit()
+    db.refresh(centre)
+    return BloodCentreResponse.model_validate(centre)
+
+
+@router.put("/blood-centres/{centre_id}/suspend")
+def suspend_blood_centre(
+    centre_id: int,
+    reason: str = Query(..., min_length=3, max_length=500),
+    db: Session = Depends(get_db),
+    admin_user: User = Depends(get_current_admin_user),
+) -> Any:
+    """Suspend an approved blood centre for oversight/compliance disputes."""
+    from app.models.blood_centre import BloodCentre
+    from app.schemas.blood_centre import BloodCentreResponse
+    from app.utils.enums import BloodCentreStatus
+
+    centre = db.query(BloodCentre).filter(BloodCentre.id == centre_id).first()
+    if not centre:
+        raise HTTPException(status_code=404, detail="Blood centre not found.")
+
+    centre.status = BloodCentreStatus.SUSPENDED.value
+    centre.rejection_reason = reason.strip()
+    db.add(centre)
+    db.commit()
+    db.refresh(centre)
+    return BloodCentreResponse.model_validate(centre)
+
+
+@router.get("/blood-centres/{centre_id}")
+def get_blood_centre_detail(
+    centre_id: int,
+    db: Session = Depends(get_db),
+    admin_user: User = Depends(get_current_admin_user),
+) -> Any:
+    """Get detailed blood centre information including contact person for admin oversight."""
+    from app.models.blood_centre import BloodCentre
+    from app.schemas.blood_centre import BloodCentreResponse
+
+    centre = db.query(BloodCentre).filter(BloodCentre.id == centre_id).first()
+    if not centre:
+        raise HTTPException(status_code=404, detail="Blood centre not found.")
+
+    data = BloodCentreResponse.model_validate(centre)
+    result = data.model_dump()
+    # Enrich with owner/contact person details
+    if centre.owner_user:
+        result["contact_person"] = centre.owner_user.full_name
+        result["owner_email"] = centre.owner_user.email
+        result["owner_phone"] = centre.owner_user.phone
+    else:
+        result["contact_person"] = None
+        result["owner_email"] = None
+        result["owner_phone"] = None
+    return result
+
+
+@router.get("/blood-centres/{centre_id}/donations")
+def get_blood_centre_donations(
+    centre_id: int,
+    date_from: Optional[date] = Query(None, description="Start date filter (YYYY-MM-DD)"),
+    date_to: Optional[date] = Query(None, description="End date filter (YYYY-MM-DD)"),
+    db: Session = Depends(get_db),
+    admin_user: User = Depends(get_current_admin_user),
+) -> Any:
+    """Get donation report and history for a specific blood centre."""
+    from app.models.blood_centre import BloodCentre
+
+    centre = db.query(BloodCentre).filter(BloodCentre.id == centre_id).first()
+    if not centre:
+        raise HTTPException(status_code=404, detail="Blood centre not found.")
+
+    try:
+        query = db.query(DonationRecord).filter(DonationRecord.centre_id == centre_id)
+        if date_from:
+            query = query.filter(DonationRecord.donation_date >= date_from)
+        if date_to:
+            query = query.filter(DonationRecord.donation_date <= date_to)
+        donations = query.order_by(DonationRecord.created_at.desc()).all()
+    except Exception:
+        db.rollback()
+        # Fallback: certificate_id column may not exist yet in some environments
+        from sqlalchemy import text as sa_text
+        clauses = ["centre_id = :cid"]
+        params: Dict[str, Any] = {"cid": centre_id}
+        if date_from:
+            clauses.append("donation_date >= :d_from")
+            params["d_from"] = date_from
+        if date_to:
+            clauses.append("donation_date <= :d_to")
+            params["d_to"] = date_to
+        raw = db.execute(
+            sa_text(
+                "SELECT id, donor_id, blood_group, units_donated, donation_date, "
+                "hospital_name, status, centre_id, created_at "
+                f"FROM donation_records WHERE {' AND '.join(clauses)} ORDER BY created_at DESC"
+            ),
+            params,
+        ).fetchall()
+        # Build lightweight dicts
+        donor_ids = {r[1] for r in raw}
+        donor_map = {}
+        if donor_ids:
+            for u in db.query(User).filter(User.id.in_(donor_ids)).all():
+                donor_map[u.id] = u.full_name
+        history = []
+        total_verified = total_pending = total_certificates = 0
+        for r in raw:
+            st = r[6]
+            if st == "verified":
+                total_verified += 1
+            elif st == "pending":
+                total_pending += 1
+            history.append({
+                "id": r[0], "donor_name": donor_map.get(r[1]),
+                "blood_group": r[2], "units_donated": r[3],
+                "donation_date": str(r[4]) if r[4] else None,
+                "status": st, "certificate_id": None, "hospital_name": r[5],
+            })
+        return {
+            "centre_id": centre_id, "centre_name": centre.name,
+            "total_verified": total_verified, "total_pending": total_pending,
+            "total_certificates": total_certificates,
+            "total_donations": len(history), "donations": history,
+        }
+
+    total_verified = sum(1 for d in donations if d.status == "verified")
+    total_pending = sum(1 for d in donations if d.status == "pending")
+    total_certificates = sum(1 for d in donations if getattr(d, 'certificate_id', None))
+
+    history = []
+    for d in donations:
+        history.append({
+            "id": d.id,
+            "donor_name": d.donor.full_name if d.donor else None,
+            "blood_group": d.blood_group,
+            "units_donated": d.units_donated,
+            "donation_date": str(d.donation_date) if d.donation_date else None,
+            "status": d.status,
+            "certificate_id": getattr(d, 'certificate_id', None),
+            "hospital_name": d.hospital_name,
+        })
+
+    return {
+        "centre_id": centre_id,
+        "centre_name": centre.name,
+        "total_verified": total_verified,
+        "total_pending": total_pending,
+        "total_certificates": total_certificates,
+        "total_donations": len(donations),
+        "donations": history,
     }

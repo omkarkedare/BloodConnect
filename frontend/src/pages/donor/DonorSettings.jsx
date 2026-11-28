@@ -174,11 +174,11 @@ export default function DonorSettings() {
                 Manage Medical & Location Profile
               </Link>
               <Link
-                to="/donor/donations"
+                to="/donor/appointments-donations?tab=history"
                 className="inline-flex items-center gap-2 text-xs font-semibold text-surface-600 hover:text-surface-900 transition-colors"
               >
                 <CheckCircle2 className="w-3.5 h-3.5" />
-                View Donation History & Certificates
+                View Appointments &amp; Donations
               </Link>
             </div>
           </Card>

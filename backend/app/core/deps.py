@@ -69,8 +69,42 @@ def is_verified_admin(user: Optional[User]) -> bool:
     )
 
 
+def validate_blood_centre_user_access(db: Session, user: User):
+    """Ensure a blood_centre user belongs to an active, approved, licence-valid centre."""
+    from datetime import date as _date
+    from app.models.blood_centre import BloodCentreStaff
+    from app.utils.enums import BloodCentreStatus
+
+    staff = (
+        db.query(BloodCentreStaff)
+        .filter(
+            BloodCentreStaff.user_id == user.id,
+            BloodCentreStaff.is_active == True,
+        )
+        .first()
+    )
+    if not staff or not staff.centre or not staff.centre.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Active blood centre staff assignment not found or centre is inactive.",
+        )
+    centre = staff.centre
+    if centre.status != BloodCentreStatus.APPROVED.value:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"BLOOD_CENTRE_NOT_APPROVED: Centre status is '{centre.status}'. Admin approval required.",
+        )
+    if centre.licence_expiry_date is not None and centre.licence_expiry_date < _date.today():
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="BLOOD_CENTRE_LICENCE_EXPIRED: Centre licence has expired.",
+        )
+    return staff
+
+
 def get_current_active_user(
     current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
 ) -> User:
     if not current_user.is_active:
         raise HTTPException(status_code=400, detail="Inactive user")
@@ -79,6 +113,8 @@ def get_current_active_user(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Admin account is not verified",
         )
+    if current_user.role == UserRole.BLOOD_CENTRE.value:
+        validate_blood_centre_user_access(db, current_user)
     return current_user
 
 
@@ -116,3 +152,57 @@ def get_current_requester_user(
             detail="The user doesn't have enough privileges"
         )
     return current_user
+
+
+def get_current_blood_centre_staff(
+    current_user: User = Depends(get_current_active_user),
+    db: Session = Depends(get_db),
+):
+    if current_user.role != UserRole.BLOOD_CENTRE.value:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Blood centre privileges required.",
+        )
+    return validate_blood_centre_user_access(db, current_user)
+
+
+def get_approved_blood_centre_staff(
+    staff=Depends(get_current_blood_centre_staff),
+):
+    from datetime import date as _date
+    from app.utils.enums import BloodCentreStatus
+
+    centre = staff.centre
+    if centre.status != BloodCentreStatus.APPROVED.value:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"BLOOD_CENTRE_NOT_APPROVED: Centre status is '{centre.status}'. Admin approval required.",
+        )
+    if centre.licence_expiry_date is not None and centre.licence_expiry_date < _date.today():
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="BLOOD_CENTRE_LICENCE_EXPIRED: Centre licence has expired.",
+        )
+    return staff
+
+
+def require_centre_permission(perm_attr: str):
+    def _dep(staff=Depends(get_approved_blood_centre_staff)):
+        if not getattr(staff, perm_attr, False):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"Missing required blood centre permission: {perm_attr}.",
+            )
+        return staff
+    return _dep
+
+
+def require_centre_admin(staff=Depends(get_approved_blood_centre_staff)):
+    from app.utils.enums import BloodCentreStaffRole
+
+    if staff.staff_role != BloodCentreStaffRole.CENTRE_ADMIN.value:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Blood centre primary admin role required.",
+        )
+    return staff

@@ -11,8 +11,11 @@ from app.core.deps import get_current_user, get_current_active_user
 from app.database.database import get_db
 from app.models.user import User
 from app.schemas.user import UserCreate, UserResponse, UserUpdate
+from app.schemas.blood_centre import BloodCentreRegisterRequest, BloodCentreResponse
 from app.schemas.auth import PasswordChangeRequest
 from app.schemas.token import Token
+from app.models.blood_centre import BloodCentre, BloodCentreStaff
+from app.utils.enums import BloodCentreStaffRole, BloodCentreStatus
 
 router = APIRouter()
 
@@ -47,6 +50,69 @@ def register(
     db.refresh(user)
     return user
 
+
+@router.post("/register-blood-centre", response_model=BloodCentreResponse, status_code=status.HTTP_201_CREATED)
+def register_blood_centre(
+    *,
+    db: Session = Depends(get_db),
+    centre_in: BloodCentreRegisterRequest,
+) -> Any:
+    """Register a blood centre account (starts in pending_approval until admin verifies licence)."""
+    if db.query(User).filter(User.email == centre_in.email).first():
+        raise HTTPException(
+            status_code=400,
+            detail="The user with this email already exists in the system.",
+        )
+    if db.query(BloodCentre).filter(BloodCentre.licence_number == centre_in.licence_number.strip()).first():
+        raise HTTPException(
+            status_code=400,
+            detail="A blood centre with this licence number is already registered.",
+        )
+
+    user = User(
+        email=centre_in.email,
+        password_hash=security.get_password_hash(centre_in.password),
+        full_name=centre_in.full_name,
+        phone=centre_in.phone,
+        role=UserRole.BLOOD_CENTRE.value,
+        is_active=True,
+        is_verified=False,
+    )
+    db.add(user)
+    db.flush()
+
+    centre = BloodCentre(
+        owner_user_id=user.id,
+        name=centre_in.centre_name.strip(),
+        licence_number=centre_in.licence_number.strip(),
+        licence_authority=centre_in.licence_authority.strip() if centre_in.licence_authority else None,
+        licence_expiry_date=centre_in.licence_expiry_date,
+        contact_phone=centre_in.phone.strip(),
+        email=centre_in.email,
+        address=centre_in.address.strip(),
+        city=centre_in.city.strip(),
+        state=centre_in.state.strip() if centre_in.state else None,
+        status=BloodCentreStatus.PENDING_APPROVAL.value,
+        is_active=True,
+    )
+    db.add(centre)
+    db.flush()
+
+    staff = BloodCentreStaff(
+        centre_id=centre.id,
+        user_id=user.id,
+        staff_role=BloodCentreStaffRole.CENTRE_ADMIN.value,
+        can_manage_inventory=True,
+        can_verify_donations=True,
+        can_manage_requests=True,
+        is_active=True,
+        created_by=user.id,
+    )
+    db.add(staff)
+    db.commit()
+    db.refresh(centre)
+    return centre
+
 @router.post("/login", response_model=Token)
 def login_access_token(
     db: Session = Depends(get_db), form_data: OAuth2PasswordRequestForm = Depends()
@@ -61,6 +127,9 @@ def login_access_token(
         raise HTTPException(status_code=400, detail="Inactive user")
     elif user.role == UserRole.ADMIN.value and not user.is_verified:
         raise HTTPException(status_code=403, detail="Admin account is not verified")
+    elif user.role == UserRole.BLOOD_CENTRE.value:
+        from app.core.deps import validate_blood_centre_user_access
+        validate_blood_centre_user_access(db, user)
 
     access_token_expires = timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
     return {

@@ -9,7 +9,19 @@ from app.models.user import User
 from app.models.blood_request import BloodRequest
 from app.models.donation_record import DonationRecord
 from app.schemas.blood_request import BloodRequestCreate, BloodRequestUpdate, BloodRequestResponse
+from app.schemas.blood_centre import (
+    MatchingCentreSummary,
+    SelectCentreRequest,
+    StockReservationResponse,
+)
 from app.services.blood_request import build_blood_request_response
+from app.services.blood_centre import (
+    get_matching_centres_for_request,
+    notify_eligible_donors_for_request,
+    route_blood_request_blood_centre_first,
+    select_centre_for_request,
+    sync_request_routing_fallback,
+)
 from app.services.donor_eligibility import evaluate_donor_eligibility
 from app.utils.enums import BloodGroup, UrgencyLevel, RequestStatus, UserRole
 
@@ -51,42 +63,19 @@ def create_blood_request(
         description=request_in.description,
         expires_at=request_in.expires_at,
         status=RequestStatus.OPEN.value,
+        component=request_in.component.value if hasattr(request_in.component, "value") else str(request_in.component or "whole_blood"),
     )
     db.add(db_request)
+    db.flush()
+
+    routing_info = route_blood_request_blood_centre_first(db_request, db)
     db.commit()
     db.refresh(db_request)
 
-    # Notify eligible donors
-    recipient_group = BloodGroup(db_request.blood_group)
-    compatible_groups = [g.value for g in COMPATIBLE_DONORS.get(recipient_group, [recipient_group])]
-    
-    from app.models.donor_profile import DonorProfile
-    from app.models.notification import Notification
-    from app.utils.enums import NotificationType
-
-    eligible_donors = db.query(DonorProfile).join(User, DonorProfile.user_id == User.id).filter(
-        DonorProfile.blood_group.in_(compatible_groups),
-        DonorProfile.is_available == True,
-        User.is_active == True,
-        DonorProfile.user_id != current_user.id
-    ).all()
-
-    notified = 0
-    for donor_profile in eligible_donors:
-        eligibility = evaluate_donor_eligibility(donor_profile.user, db)
-        if not eligibility.can_respond:
-            continue
-        notif = Notification(
-            user_id=donor_profile.user_id,
-            type=NotificationType.REQUEST_CREATED.value,
-            title="New Blood Request Match",
-            message=f"A new blood request for {db_request.blood_group} blood matches your profile in {db_request.city}.",
-            link=f"/donor/requests/{db_request.id}"
-        )
-        db.add(notif)
-        notified += 1
-    if notified:
-        db.commit()
+    # Notify eligible donors immediately when CRITICAL (parallel) or when no approved centre has usable stock
+    if routing_info["routing_mode"] in ("parallel", "donor_fallback"):
+        if notify_eligible_donors_for_request(db_request, db):
+            db.commit()
 
     return build_blood_request_response(db_request)
 
@@ -276,6 +265,8 @@ def get_eligible_matches(
         raise HTTPException(status_code=403, detail="The user doesn't have enough privileges.")
     
     # Recipient is the blood_req.blood_group
+    sync_request_routing_fallback(blood_req, db)
+    db.commit()
     # Retrieve the list of compatible donor groups
     recipient_group = BloodGroup(blood_req.blood_group)
     compatible_groups = [g.value for g in COMPATIBLE_DONORS.get(recipient_group, [recipient_group])]
@@ -402,3 +393,78 @@ def get_request_responses(
         result.append(resp_model)
         
     return result
+
+
+@router.get("/{request_id}/matching-centres", response_model=List[MatchingCentreSummary])
+def get_request_matching_centres(
+    request_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+) -> Any:
+    """List approved blood centres with usable compatible stock for requester selection."""
+    from app.core.deps import is_verified_admin
+
+    blood_req = db.query(BloodRequest).filter(BloodRequest.id == request_id).first()
+    if not blood_req:
+        raise HTTPException(status_code=404, detail="Blood request not found.")
+    if blood_req.requester_id != current_user.id and not is_verified_admin(current_user):
+        raise HTTPException(status_code=403, detail="Not enough permissions to view matching centres.")
+
+    return get_matching_centres_for_request(blood_req, db)
+
+
+@router.post("/{request_id}/select-centre", response_model=StockReservationResponse, status_code=201)
+def select_blood_centre_for_request(
+    request_id: int,
+    select_in: SelectCentreRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_requester_user),
+) -> Any:
+    """Explicitly select a matching blood centre and submit a stock reservation request."""
+    from app.routers.blood_centres import _to_reservation_response
+
+    blood_req = db.query(BloodRequest).filter(BloodRequest.id == request_id).first()
+    if not blood_req:
+        raise HTTPException(status_code=404, detail="Blood request not found.")
+    if blood_req.requester_id != current_user.id:
+        raise HTTPException(status_code=403, detail="Not enough permissions to reserve stock for this request.")
+
+    reservation = select_centre_for_request(
+        blood_req=blood_req,
+        centre_id=select_in.centre_id,
+        units=select_in.units,
+        notes=select_in.notes,
+        db=db,
+    )
+    db.commit()
+    db.refresh(reservation)
+    return _to_reservation_response(reservation)
+
+
+@router.get("/{request_id}/reservations", response_model=List[StockReservationResponse])
+def get_request_centre_reservations(
+    request_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+) -> Any:
+    """View blood centre reservations and routing fallback status for a blood request."""
+    from app.models.blood_centre import StockReservation
+    from app.core.deps import is_verified_admin
+    from app.routers.blood_centres import _to_reservation_response
+
+    blood_req = db.query(BloodRequest).filter(BloodRequest.id == request_id).first()
+    if not blood_req:
+        raise HTTPException(status_code=404, detail="Blood request not found.")
+    if blood_req.requester_id != current_user.id and not is_verified_admin(current_user):
+        raise HTTPException(status_code=403, detail="Not enough permissions to view reservations for this request.")
+
+    sync_request_routing_fallback(blood_req, db)
+    db.commit()
+
+    rows = (
+        db.query(StockReservation)
+        .filter(StockReservation.request_id == request_id)
+        .order_by(StockReservation.created_at.desc())
+        .all()
+    )
+    return [_to_reservation_response(r) for r in rows]

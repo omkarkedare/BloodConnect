@@ -24,7 +24,7 @@ import DonorDashboard from './pages/donor/DonorDashboard';
 import DonorProfile from './pages/donor/DonorProfile';
 import DonorRequests from './pages/donor/DonorRequests';
 import DonorRequestDetail from './pages/donor/DonorRequestDetail';
-import DonorDonations from './pages/donor/DonorDonations';
+import DonorAppointmentsAndDonations from './pages/donor/DonorAppointmentsAndDonations';
 import DonorSettings from './pages/donor/DonorSettings';
 
 // Requester pages
@@ -40,10 +40,22 @@ import RequesterSettings from './pages/requester/RequesterSettings';
 import AdminDashboard from './pages/admin/AdminDashboard';
 import ManageUsers from './pages/admin/ManageUsers';
 import ManageDonors from './pages/admin/ManageDonors';
+import ManageBloodCentres from './pages/admin/ManageBloodCentres';
+import AdminBloodCentreDetail from './pages/admin/AdminBloodCentreDetail';
 import ManageRequests from './pages/admin/ManageRequests';
 import ManageDonations from './pages/admin/ManageDonations';
 import Reports from './pages/admin/Reports';
 import AdminSettings from './pages/admin/AdminSettings';
+
+// Blood Centre pages
+import RegisterBloodCentrePage from './pages/public/RegisterBloodCentrePage';
+import BloodCentreDashboard from './pages/bloodCentre/BloodCentreDashboard';
+import ManageInventory from './pages/bloodCentre/ManageInventory';
+import CentreReservations from './pages/bloodCentre/CentreReservations';
+import CentreOperations from './pages/bloodCentre/CentreOperations';
+import CentreWorkspace from './pages/bloodCentre/CentreWorkspace';
+import CentreReports from './pages/bloodCentre/CentreReports';
+import CentreRequestDetail from './pages/bloodCentre/CentreRequestDetail';
 
 import NotFound from './pages/NotFound';
 
@@ -67,6 +79,7 @@ export default function App() {
           {/* Auth Routes */}
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
+          <Route path="/register-blood-centre" element={<RegisterBloodCentrePage />} />
 
           {/* Public Routes */}
           <Route element={<PublicLayout />}>
@@ -91,7 +104,9 @@ export default function App() {
             <Route path="/donor/profile" element={<DonorProfile />} />
             <Route path="/donor/requests" element={<DonorRequests />} />
             <Route path="/donor/requests/:id" element={<DonorRequestDetail />} />
-            <Route path="/donor/donations" element={<DonorDonations />} />
+            <Route path="/donor/appointments-donations" element={<DonorAppointmentsAndDonations defaultTab="pending" />} />
+            <Route path="/donor/appointments" element={<DonorAppointmentsAndDonations defaultTab="pending" />} />
+            <Route path="/donor/donations" element={<DonorAppointmentsAndDonations defaultTab="history" />} />
             <Route path="/donor/settings" element={<DonorSettings />} />
           </Route>
 
@@ -124,10 +139,37 @@ export default function App() {
             <Route path="/admin/dashboard" element={<AdminDashboard />} />
             <Route path="/admin/users" element={<ManageUsers />} />
             <Route path="/admin/donors" element={<ManageDonors />} />
+            <Route path="/admin/blood-centres" element={<ManageBloodCentres />} />
+            <Route path="/admin/blood-centres/:id" element={<AdminBloodCentreDetail />} />
             <Route path="/admin/requests" element={<ManageRequests />} />
             <Route path="/admin/donations" element={<ManageDonations />} />
             <Route path="/admin/reports" element={<Reports />} />
             <Route path="/admin/settings" element={<AdminSettings />} />
+          </Route>
+
+          {/* Blood Centre Routes */}
+          <Route
+            element={
+              <ProtectedRoute allowedRoles={['blood_centre']}>
+                <DashboardLayout />
+              </ProtectedRoute>
+            }
+          >
+            <Route path="/blood-centre/dashboard" element={<BloodCentreDashboard />} />
+            <Route path="/blood-centre/inventory" element={<ManageInventory />} />
+            <Route path="/blood-centre/requests" element={<CentreWorkspace section="requests" />} />
+            <Route path="/blood-centre/requests/:id" element={<CentreRequestDetail />} />
+            <Route path="/blood-centre/reservations" element={<CentreReservations />} />
+            <Route path="/blood-centre/donor-finder" element={<CentreWorkspace section="donor-finder" />} />
+            <Route path="/blood-centre/appointments-donations" element={<CentreWorkspace section="appointments" defaultApptTab="pending" />} />
+            <Route path="/blood-centre/appointments" element={<CentreWorkspace section="appointments" defaultApptTab="pending" />} />
+            <Route path="/blood-centre/donations" element={<CentreWorkspace section="appointments" defaultApptTab="upcoming" />} />
+            <Route path="/blood-centre/certificates" element={<CentreWorkspace section="appointments" defaultApptTab="history" />} />
+            <Route path="/blood-centre/reports" element={<CentreReports />} />
+            <Route path="/blood-centre/appeals" element={<CentreWorkspace section="appeals" />} />
+            <Route path="/blood-centre/staff" element={<CentreWorkspace section="staff" />} />
+            <Route path="/blood-centre/settings" element={<CentreWorkspace section="settings" />} />
+            <Route path="/blood-centre/operations" element={<CentreOperations />} />
           </Route>
 
           {/* 404 */}
