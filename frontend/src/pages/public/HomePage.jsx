@@ -20,8 +20,12 @@ export default function HomePage() {
       {/* Hero Section */}
       <section className="bg-white border-b border-surface-200 py-20 md:py-32 w-full">
         <div className="global-container text-center">
-          <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-primary-100 text-primary-600 mb-6">
-            <Heart className="w-8 h-8 fill-current" />
+          <div className="inline-flex items-center justify-center mb-6">
+            <img
+              src="/branding/bloodconnect-icon.svg"
+              alt="BloodConnect"
+              className="w-16 h-16 object-contain drop-shadow-sm"
+            />
           </div>
           <h1 className="text-4xl md:text-5xl font-extrabold text-surface-900 tracking-tight mb-6">
             Connecting Donors With Those Who Need Them

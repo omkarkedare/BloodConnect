@@ -5,7 +5,6 @@ import {
   Printer, 
   Award, 
   Droplets, 
-  Heart, 
   ShieldCheck, 
   Calendar, 
   Building2, 
@@ -72,29 +71,32 @@ function CertificateCard({ certificate, isPrint = false }) {
 
         {/* Certificate Header */}
         <div className={`relative z-10 ${isPrint ? 'mb-3' : 'mb-5'}`}>
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-2 mb-2.5">
-            <div className="hidden sm:block w-36" />
-            <div className="flex items-center justify-center gap-2.5">
-              <div className="w-10 h-10 rounded-full bg-gradient-to-br from-red-600 to-red-800 text-white flex items-center justify-center shadow-md border border-amber-300">
-                <Heart className="w-5 h-5 fill-white" />
-              </div>
-              <div className="text-left">
-                <div className="text-2xl font-black tracking-tight leading-none">
-                  <span className="text-[#B91C1C]">Blood</span>
-                  <span className="text-surface-900">Connect</span>
-                </div>
-                <p className="text-[10px] uppercase tracking-[0.18em] text-surface-600 font-bold mt-0.5">
-                  BLOOD DONOR MANAGEMENT SYSTEM
-                </p>
-              </div>
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-2 mb-3">
+            <div className="hidden sm:flex items-center justify-start w-20">
+              <img
+                src="/branding/certificate-badge.svg"
+                alt="Official Certificate Badge"
+                className={`${isPrint ? 'w-12 h-14' : 'w-14 h-16'} object-contain`}
+              />
             </div>
-            <p className="text-xs italic font-serif font-semibold text-[#991B1B] sm:w-36 sm:text-right">
-              Donate Blood... Save Lives...
-            </p>
+            <div className="flex items-center justify-center">
+              <img
+                src="/branding/bloodconnect-logo.svg"
+                alt="BloodConnect — Donate • Connect • Save Lives"
+                className={`${isPrint ? 'h-14' : 'h-14 sm:h-16'} w-auto object-contain`}
+              />
+            </div>
+            <div className="hidden sm:flex items-center justify-end w-20">
+              <img
+                src="/branding/verified-donor-seal.svg"
+                alt="BloodConnect Verified Donor Seal"
+                className={`${isPrint ? 'w-12 h-12' : 'w-14 h-14'} object-contain`}
+              />
+            </div>
           </div>
 
-          {/* Crimson & Gold Title Banner */}
-          <div className="inline-block bg-gradient-to-r from-[#7F1D1D] via-[#B91C1C] to-[#7F1D1D] text-white px-6 sm:px-10 py-2 rounded-full border-2 border-[#F59E0B] shadow-sm">
+          {/* Crimson & Maroon Title Banner */}
+          <div className="inline-block bg-gradient-to-r from-[#7F1D1D] via-[#B91C1C] to-[#7F1D1D] text-white px-6 sm:px-10 py-2 rounded-full border-2 border-[#FCA5A5]/60 shadow-sm">
             <h1 className={`font-serif font-bold tracking-wide ${isPrint ? 'text-xl' : 'text-lg sm:text-2xl'}`}>
               BloodConnect Appreciation Certificate
             </h1>
@@ -193,20 +195,20 @@ function CertificateCard({ certificate, isPrint = false }) {
             <p className="text-[10px] text-surface-500 truncate" title={centreName}>{centreName}</p>
           </div>
 
-          {/* Golden Authenticated Seal + Earned Donor Achievement Badge */}
+          {/* Verified Donor Seal + Earned Donor Achievement Badge */}
           <div className="sm:col-span-3 flex flex-col items-center justify-center gap-1.5">
-            <div className="w-16 h-16 rounded-full border-4 border-double border-amber-600 bg-gradient-to-br from-amber-100 via-yellow-50 to-amber-200 flex flex-col items-center justify-center shadow-inner">
-              <ShieldCheck className="w-5 h-5 text-amber-800" />
-              <span className="text-[7px] font-black uppercase tracking-tight text-amber-950 leading-tight mt-0.5">
-                BloodConnect
-              </span>
-              <span className="text-[7px] font-bold uppercase text-amber-800 leading-tight">
-                CERTIFIED
-              </span>
-            </div>
+            <img
+              src="/branding/verified-donor-seal.svg"
+              alt="BloodConnect Verified Donor Seal"
+              className={`${isPrint ? 'w-16 h-16' : 'w-18 h-18'} object-contain`}
+            />
             {certificate.earned_badge_name && (
-              <div className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border text-[10px] font-bold shadow-xs ${badgeStyle}`}>
-                <Award className="w-3 h-3 shrink-0" />
+              <div className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border text-[10px] font-bold shadow-xs ${badgeStyle}`}>
+                {certificate.earned_badge_id === 'first_lifesaver' ? (
+                  <img src="/branding/life-saver-badge.svg" alt="" aria-hidden="true" className="w-4 h-4 object-contain shrink-0" />
+                ) : (
+                  <Award className="w-3 h-3 shrink-0" />
+                )}
                 <span>{certificate.earned_badge_name}</span>
               </div>
             )}

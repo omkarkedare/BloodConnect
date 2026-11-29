@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 150" fill="none" role="img" aria-label="Life Saver Donor Badge">
+  <defs>
+    <linearGradient id="lsDropGrad" x1="55" y1="14" x2="105" y2="102" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#EF4444" />
+      <stop offset="55%" stop-color="#DC2626" />
+      <stop offset="100%" stop-color="#7F1D1D" />
+    </linearGradient>
+    <linearGradient id="lsBannerGrad" x1="22" y1="88" x2="138" y2="118" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#991B1B" />
+      <stop offset="50%" stop-color="#DC2626" />
+      <stop offset="100%" stop-color="#991B1B" />
+    </linearGradient>
+  </defs>
+
+  <!-- Left Laurel Wreath -->
+  <g fill="#B91C1C">
+    <path d="M44 92 C32 82, 26 66, 28 48 C34 55, 37 64, 37 73 C37 81, 40 87, 44 92 Z" />
+    <ellipse cx="32" cy="76" rx="5" ry="9" transform="rotate(-35 32 76)" />
+    <ellipse cx="29" cy="61" rx="4.5" ry="8.5" transform="rotate(-20 29 61)" />
+    <ellipse cx="32" cy="46" rx="4.2" ry="8" transform="rotate(5 32 46)" />
+    <ellipse cx="39" cy="34" rx="4" ry="7.5" transform="rotate(28 39 34)" />
+    <ellipse cx="43" cy="86" rx="4.5" ry="8.5" transform="rotate(-55 43 86)" />
+  </g>
+
+  <!-- Right Laurel Wreath -->
+  <g fill="#B91C1C">
+    <path d="M116 92 C128 82, 134 66, 132 48 C126 55, 123 64, 123 73 C123 81, 120 87, 116 92 Z" />
+    <ellipse cx="128" cy="76" rx="5" ry="9" transform="rotate(35 128 76)" />
+    <ellipse cx="131" cy="61" rx="4.5" ry="8.5" transform="rotate(20 131 61)" />
+    <ellipse cx="128" cy="46" rx="4.2" ry="8" transform="rotate(-5 128 46)" />
+    <ellipse cx="121" cy="34" rx="4" ry="7.5" transform="rotate(-28 121 34)" />
+    <ellipse cx="117" cy="86" rx="4.5" ry="8.5" transform="rotate(55 117 86)" />
+  </g>
+
+  <!-- Center Blood Drop -->
+  <path
+    d="M80 14 C80 14, 46 54, 46 78 C46 97, 61.2 110, 80 110 C98.8 110, 114 97, 114 78 C114 54, 80 14, 80 14 Z"
+    fill="url(#lsDropGrad)"
+  />
+  <!-- White Medical Cross -->
+  <rect x="74.5" y="45" width="11" height="28" rx="2" fill="#FFFFFF" />
+  <rect x="66" y="53.5" width="28" height="11" rx="2" fill="#FFFFFF" />
+
+  <!-- Ribbon Banner Ends -->
+  <path d="M20 96 L38 96 L38 118 L20 118 L27 107 Z" fill="#7F1D1D" />
+  <path d="M140 96 L122 96 L122 118 L140 118 L133 107 Z" fill="#7F1D1D" />
+
+  <!-- Main Ribbon Banner -->
+  <rect x="30" y="90" width="100" height="26" rx="5" fill="url(#lsBannerGrad)" stroke="#FFFFFF" stroke-width="1.5" />
+  <text x="80" y="108" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="14" font-weight="800" fill="#FFFFFF" letter-spacing="0.5">
+    Life Saver
+  </text>
+
+  <!-- Bottom Accent Star -->
+  <path d="M80 123 L82.6 129.5 L89.5 130 L84.2 134.6 L85.9 141.4 L80 137.7 L74.1 141.4 L75.8 134.6 L70.5 130 L77.4 129.5 Z" fill="#DC2626" />
+</svg>

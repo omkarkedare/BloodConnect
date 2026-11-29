@@ -76,8 +76,12 @@ export default function VerifyCertificatePage() {
         
         {/* Page Header */}
         <div className="text-center mb-10">
-          <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-red-100 text-red-600 mb-4 shadow-sm">
-            <ShieldCheck className="w-8 h-8" />
+          <div className="inline-flex items-center justify-center mb-4">
+            <img
+              src="/branding/verified-donor-seal.svg"
+              alt="BloodConnect Verified Donor Seal"
+              className="w-20 h-20 object-contain drop-shadow-sm"
+            />
           </div>
           <h1 className="text-3xl font-extrabold text-surface-900 tracking-tight sm:text-4xl">
             Certificate Authenticity Verification

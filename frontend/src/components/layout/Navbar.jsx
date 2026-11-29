@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Heart, Menu, X, LogIn, UserPlus } from 'lucide-react';
+import { Menu, X, LogIn, UserPlus } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
 import Button from '../ui/Button';
+import BloodConnectLogo from '../common/BloodConnectLogo';
 
 const publicLinks = [
   { to: '/', label: 'Home' },
@@ -30,11 +31,8 @@ export default function Navbar() {
         {/* TOP ROW: Branding and Auth Actions */}
         <div className="flex items-center justify-between pb-4 md:pb-0">
           {/* Logo */}
-          <Link to="/" className="flex items-center gap-3 group">
-            <div className="w-10 h-10 rounded-xl bg-primary-600 flex items-center justify-center shadow-sm group-hover:bg-primary-700 transition-colors">
-              <Heart className="w-6 h-6 text-white fill-white" />
-            </div>
-            <span className="text-xl font-extrabold text-surface-900 tracking-tight">BloodConnect</span>
+          <Link to="/" className="flex items-center group">
+            <BloodConnectLogo size="md" showTagline className="group-hover:opacity-90 transition-opacity" />
           </Link>
 
           {/* Desktop Auth Buttons */}

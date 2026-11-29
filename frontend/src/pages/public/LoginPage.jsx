@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { LogIn, Mail, Lock, Heart } from 'lucide-react';
+import { LogIn, Mail, Lock } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
 import Button from '../../components/ui/Button';
 import Input from '../../components/forms/Input';
 import Alert from '../../components/ui/Alert';
+import BloodConnectLogo from '../../components/common/BloodConnectLogo';
 
 export default function LoginPage() {
   const [form, setForm] = useState({ email: '', password: '' });
@@ -43,11 +44,10 @@ export default function LoginPage() {
         <div className="absolute inset-0 opacity-10" style={{ backgroundImage: 'radial-gradient(circle at 30% 70%, rgba(255,255,255,0.4) 0%, transparent 50%), radial-gradient(circle at 70% 30%, rgba(255,255,255,0.3) 0%, transparent 50%)' }} />
         
         <div className="relative z-10">
-          <div className="flex items-center gap-3 mb-16">
-            <div className="w-10 h-10 rounded-xl bg-white flex items-center justify-center">
-              <Heart className="w-6 h-6 text-primary-600 fill-primary-600" />
-            </div>
-            <span className="text-2xl font-bold tracking-tight">BloodConnect</span>
+          <div className="mb-16">
+            <Link to="/" className="inline-flex hover:opacity-90 transition-opacity">
+              <BloodConnectLogo theme="dark" size="lg" showTagline />
+            </Link>
           </div>
           <h1 className="text-5xl font-extrabold leading-tight mb-6">
             Connecting donors.<br />
@@ -75,10 +75,9 @@ export default function LoginPage() {
         <div className="w-full max-w-md">
           {/* Mobile Header (Hidden on Desktop) */}
           <div className="lg:hidden text-center mb-8">
-            <div className="w-12 h-12 rounded-xl bg-primary-600 flex items-center justify-center mx-auto mb-4">
-              <Heart className="w-6 h-6 text-white fill-white" />
-            </div>
-            <h1 className="text-2xl font-bold text-surface-900">BloodConnect</h1>
+            <Link to="/" className="inline-flex justify-center">
+              <BloodConnectLogo size="lg" showTagline />
+            </Link>
           </div>
 
           <div className="mb-8">

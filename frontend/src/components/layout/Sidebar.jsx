@@ -1,10 +1,11 @@
 import { Link, useLocation } from 'react-router-dom';
-import { Heart, X } from 'lucide-react';
 import {
   LayoutDashboard, User, FileText, Droplets, Settings,
   Users, ClipboardList, Activity, BarChart3, Search, PlusCircle,
+  Heart, X,
 } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
+import BloodConnectLogo from '../common/BloodConnectLogo';
 
 const menuConfig = {
   donor: [
@@ -65,11 +66,8 @@ export default function Sidebar({ isOpen, onClose }) {
       >
         {/* Logo */}
         <div className="flex items-center justify-between h-16 px-5 border-b border-surface-100">
-          <Link to="/" className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-lg bg-primary-600 flex items-center justify-center">
-              <Heart className="w-4 h-4 text-white fill-white" />
-            </div>
-            <span className="font-bold text-surface-900 tracking-tight">BloodConnect</span>
+          <Link to="/" className="flex items-center hover:opacity-90 transition-opacity">
+            <BloodConnectLogo size="sm" />
           </Link>
           <button onClick={onClose} className="lg:hidden p-1 rounded-lg text-surface-400 hover:bg-surface-100 cursor-pointer">
             <X className="w-5 h-5" />

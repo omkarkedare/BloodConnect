@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 140 160" fill="none" role="img" aria-label="BloodConnect Certificate Badge">
+  <defs>
+    <linearGradient id="certSealGrad" x1="25" y1="15" x2="115" y2="115" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#DC2626" />
+      <stop offset="100%" stop-color="#7F1D1D" />
+    </linearGradient>
+    <linearGradient id="certRibbonGrad" x1="40" y1="100" x2="100" y2="152" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#B91C1C" />
+      <stop offset="100%" stop-color="#7F1D1D" />
+    </linearGradient>
+  </defs>
+
+  <!-- Ribbon Tails -->
+  <path d="M44 98 L32 148 L52 138 L64 152 L68 106 Z" fill="url(#certRibbonGrad)" />
+  <path d="M96 98 L108 148 L88 138 L76 152 L72 106 Z" fill="url(#certRibbonGrad)" />
+
+  <!-- Scalloped Rosette Seal -->
+  <g transform="translate(70, 64)">
+    <path
+      d="M0,-52 L9,-47 L19,-48 L25,-40 L35,-37 L38,-27 L47,-21 L46,-11 L52,-2 L47,8 L49,18 L41,24 L38,34 L28,38 L22,47 L12,46 L3,52 L-7,47 L-17,49 L-24,41 L-34,38 L-37,28 L-46,22 L-45,12 L-52,3 L-47,-7 L-49,-17 L-41,-24 L-38,-34 L-28,-37 L-22,-46 L-12,-45 Z"
+      fill="url(#certSealGrad)"
+      stroke="#991B1B"
+      stroke-width="2"
+    />
+    <!-- Outer White Ring -->
+    <circle cx="0" cy="0" r="37" fill="#FFFFFF" stroke="#B91C1C" stroke-width="2.5" />
+    <!-- Inner Subtle Ring -->
+    <circle cx="0" cy="0" r="32" fill="#FFF5F5" stroke="#FCA5A5" stroke-width="1" />
+
+    <!-- Center Red Blood Drop -->
+    <path
+      d="M0 -24 C0 -24, -19 -2, -19 10 C-19 20.5, -10.5 27, 0 27 C10.5 27, 19 20.5, 19 10 C19 -2, 0 -24, 0 -24 Z"
+      fill="url(#certSealGrad)"
+    />
+    <!-- White Medical Cross inside Drop -->
+    <rect x="-3" y="-1" width="6" height="17" rx="1.2" fill="#FFFFFF" />
+    <rect x="-8.5" y="4.5" width="17" height="6" rx="1.2" fill="#FFFFFF" />
+  </g>
+</svg>

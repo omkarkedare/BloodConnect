@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
-import { Heart, Mail, Phone, MapPin } from 'lucide-react';
+import { Phone, MapPin } from 'lucide-react';
+import BloodConnectLogo from '../common/BloodConnectLogo';
 
 export default function Footer() {
   return (
@@ -8,14 +9,11 @@ export default function Footer() {
         <div className="grid grid-cols-1 md:grid-cols-4 gap-8">
           {/* Brand */}
           <div className="col-span-1 md:col-span-2">
-            <div className="flex items-center gap-2 mb-4">
-              <div className="w-8 h-8 rounded-lg bg-primary-600 flex items-center justify-center">
-                <Heart className="w-4 h-4 text-white fill-white" />
-              </div>
-              <span className="text-lg font-bold text-white">BloodConnect</span>
+            <div className="mb-4">
+              <BloodConnectLogo theme="dark" size="md" showTagline />
             </div>
             <p className="text-surface-400 text-sm leading-relaxed max-w-md">
-              Connecting donors. Saving lives.
+              Connecting voluntary blood donors, patients, and authorized blood centres to save lives.
             </p>
           </div>
 
@@ -47,7 +45,7 @@ export default function Footer() {
         </div>
 
         <div className="mt-10 pt-8 border-t border-surface-800 text-center text-sm text-surface-500">
-          &copy; {new Date().getFullYear()} BloodConnect. All rights reserved. Built with <Heart className="w-3 h-3 inline text-primary-500 fill-primary-500" /> for humanity.
+          &copy; {new Date().getFullYear()} BloodConnect. All rights reserved. Donate &bull; Connect &bull; Save Lives.
         </div>
       </div>
     </footer>

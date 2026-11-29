@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none" role="img" aria-label="BloodConnect Icon">
+  <defs>
+    <linearGradient id="bcIconDrop" x1="36" y1="10" x2="96" y2="116" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#EF4444" />
+      <stop offset="50%" stop-color="#DC2626" />
+      <stop offset="100%" stop-color="#7F1D1D" />
+    </linearGradient>
+    <linearGradient id="bcIconGlow" x1="42" y1="24" x2="66" y2="74" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FCA5A5" stop-opacity="0.5" />
+      <stop offset="100%" stop-color="#DC2626" stop-opacity="0" />
+    </linearGradient>
+  </defs>
+
+  <!-- Blood Drop -->
+  <path
+    d="M64 10 C64 10, 22 56, 22 82 C22 105.2, 40.8 118, 64 118 C87.2 118, 106 105.2, 106 82 C106 56, 64 10, 64 10 Z"
+    fill="url(#bcIconDrop)"
+  />
+  <!-- Highlight -->
+  <path
+    d="M60 20 C48 38, 32 60, 31 80 C31 90, 35 98, 41 103 C36 93, 37 78, 44 62 C50 48, 57 34, 60 20 Z"
+    fill="url(#bcIconGlow)"
+  />
+
+  <!-- White Medical Cross -->
+  <rect x="57.5" y="42" width="13" height="32" rx="2.5" fill="#FFFFFF" />
+  <rect x="48" y="51.5" width="32" height="13" rx="2.5" fill="#FFFFFF" />
+
+  <!-- White Helping Hand Cradling Drop -->
+  <path
+    d="M27 92 C35 103, 49 111, 67 111 C82 111, 95 104, 103 94 C105 91, 102 87, 98 89 C90 95, 79 99, 67 99 C55 99, 44 94, 36 87 C32 84, 25 88, 27 92 Z"
+    fill="#FFFFFF"
+  />
+  <path
+    d="M72 95 C79 94, 86 91, 91 87 C93 85, 91 81, 87 83 C82 86, 76 88, 70 89 Z"
+    fill="#FFFFFF"
+  />
+</svg>

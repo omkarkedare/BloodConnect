@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" fill="none" role="img" aria-label="BloodConnect Verified Donor Seal">
+  <defs>
+    <linearGradient id="vSealRed" x1="20" y1="20" x2="140" y2="140" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#DC2626" />
+      <stop offset="100%" stop-color="#7F1D1D" />
+    </linearGradient>
+    <path id="topArc" d="M 28,80 A 52,52 0 1,1 132,80" />
+    <path id="bottomArc" d="M 24,84 A 56,56 0 0,0 136,84" />
+  </defs>
+
+  <!-- Outer Seal Ring -->
+  <circle cx="80" cy="80" r="74" fill="#FFFDFD" stroke="#991B1B" stroke-width="3.5" />
+  <circle cx="80" cy="80" r="68" fill="none" stroke="#DC2626" stroke-width="1.5" stroke-dasharray="3 2.5" />
+  <circle cx="80" cy="80" r="42" fill="#FFF5F5" stroke="#991B1B" stroke-width="2" />
+
+  <!-- Curved Text: Top -->
+  <text font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="800" fill="#7F1D1D" letter-spacing="1.2">
+    <textPath href="#topArc" startOffset="50%" text-anchor="middle">BLOODCONNECT</textPath>
+  </text>
+
+  <!-- Curved Text: Bottom -->
+  <text font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="800" fill="#B91C1C" letter-spacing="1.1">
+    <textPath href="#bottomArc" startOffset="50%" text-anchor="middle">VERIFIED DONOR</textPath>
+  </text>
+
+  <!-- Side Stars -->
+  <path d="M24 75 L25.5 78.8 L29.5 79.1 L26.4 81.8 L27.4 85.7 L24 83.6 L20.6 85.7 L21.6 81.8 L18.5 79.1 L22.5 78.8 Z" fill="#DC2626" />
+  <path d="M136 75 L137.5 78.8 L141.5 79.1 L138.4 81.8 L139.4 85.7 L136 83.6 L132.6 85.7 L133.6 81.8 L130.5 79.1 L134.5 78.8 Z" fill="#DC2626" />
+
+  <!-- Center Blood Drop -->
+  <path
+    d="M80 51 C80 51, 59 75, 59 88 C59 99.6, 68.4 108, 80 108 C91.6 108, 101 99.6, 101 88 C101 75, 80 51, 80 51 Z"
+    fill="url(#vSealRed)"
+  />
+  <!-- White Medical Cross -->
+  <rect x="76.5" y="74" width="7" height="19" rx="1.4" fill="#FFFFFF" />
+  <rect x="70.5" y="80" width="19" height="7" rx="1.4" fill="#FFFFFF" />
+</svg>

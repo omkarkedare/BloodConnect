@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 200" fill="none" role="img" aria-label="BloodConnect — Donate • Connect • Save Lives">
+  <defs>
+    <linearGradient id="bcDropGrad" x1="65" y1="16" x2="135" y2="165" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#EF4444" />
+      <stop offset="45%" stop-color="#DC2626" />
+      <stop offset="100%" stop-color="#7F1D1D" />
+    </linearGradient>
+    <linearGradient id="bcDropHighlight" x1="72" y1="32" x2="102" y2="105" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FCA5A5" stop-opacity="0.55" />
+      <stop offset="100%" stop-color="#DC2626" stop-opacity="0" />
+    </linearGradient>
+    <linearGradient id="bcHandGrad" x1="45" y1="125" x2="165" y2="178" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#B91C1C" />
+      <stop offset="100%" stop-color="#6B0F1A" />
+    </linearGradient>
+    <linearGradient id="bcSwooshGrad" x1="36" y1="75" x2="164" y2="115" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#991B1B" />
+      <stop offset="50%" stop-color="#EF4444" />
+      <stop offset="100%" stop-color="#7F1D1D" />
+    </linearGradient>
+  </defs>
+
+  <!-- Orbiting Swoosh Behind/Around Drop -->
+  <path
+    d="M42 106 C28 84, 52 54, 100 50 C148 46, 174 68, 160 92 C148 112, 120 122, 92 126"
+    stroke="url(#bcSwooshGrad)"
+    stroke-width="4.5"
+    stroke-linecap="round"
+    fill="none"
+    opacity="0.85"
+  />
+
+  <!-- Main Blood Drop -->
+  <path
+    d="M100 18 C100 18, 52 74, 52 112 C52 140, 73.5 162, 100 162 C126.5 162, 148 140, 148 112 C148 74, 100 18, 100 18 Z"
+    fill="url(#bcDropGrad)"
+  />
+  <!-- Gloss Highlight on Drop -->
+  <path
+    d="M96 28 C82 50, 62 78, 61 108 C61 122, 66 134, 74 142 C68 128, 69 108, 78 86 C85 68, 94 48, 96 28 Z"
+    fill="url(#bcDropHighlight)"
+  />
+
+  <!-- White Medical Cross -->
+  <rect x="93" y="48" width="14" height="34" rx="2.5" fill="#FFFFFF" />
+  <rect x="83" y="58" width="34" height="14" rx="2.5" fill="#FFFFFF" />
+
+  <!-- Human / Life-Saver Figure -->
+  <circle cx="100" cy="95" r="7.5" fill="#FFFFFF" />
+  <path
+    d="M72 90 C84 102, 94 110, 100 110 C106 110, 116 102, 128 90 C119 108, 111 118, 108 128 L108 152 C105 154, 95 154, 92 152 L92 128 C89 118, 81 108, 72 90 Z"
+    fill="#FFFFFF"
+    opacity="0.96"
+  />
+
+  <!-- Helping Hand Cradling the Drop -->
+  <path
+    d="M44 134 C44 134, 60 156, 86 164 C108 171, 134 166, 155 148 C162 142, 169 132, 165 127 C161 122, 151 129, 142 137 C131 146, 115 151, 98 149 C82 147, 68 139, 55 128 C50 124, 42 128, 44 134 Z"
+    fill="url(#bcHandGrad)"
+    stroke="#FFFFFF"
+    stroke-width="2"
+    stroke-linejoin="round"
+  />
+  <path
+    d="M116 144 C126 144, 136 139, 143 132 C146 129, 143 124, 138 127 C130 132, 122 135, 113 136"
+    fill="none"
+    stroke="#FCA5A5"
+    stroke-width="1.8"
+    stroke-linecap="round"
+    opacity="0.7"
+  />
+
+  <!-- Wordmark: BloodConnect -->
+  <text x="190" y="106" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="50" font-weight="800" letter-spacing="-1.2">
+    <tspan fill="#7F1D1D">Blood</tspan><tspan fill="#DC2626">Connect</tspan>
+  </text>
+
+  <!-- ECG Pulse Divider Line -->
+  <path
+    d="M192 124 L318 124 L325 113 L332 135 L339 117 L345 128 L350 124 L528 124"
+    stroke="#DC2626"
+    stroke-width="2.6"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+    fill="none"
+  />
+
+  <!-- Tagline -->
+  <text x="192" y="152" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="16" font-weight="600" letter-spacing="2.2" fill="#7F1D1D">
+    Donate  •  Connect  •  Save Lives
+  </text>
+</svg>

@@ -115,9 +115,19 @@ export default function DonorAchievementsCard({ achievements, className = '' }) 
               className={`flex flex-col p-4 rounded-xl border transition-all ${styles.border} ${styles.bg}`}
             >
               <div className="flex items-start justify-between gap-2 mb-3">
-                <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 shadow-xs ${styles.iconBg}`}>
-                  <Icon className="w-5 h-5" />
-                </div>
+                {badge.id === 'first_lifesaver' && isEarned ? (
+                  <div className="w-11 h-11 rounded-xl bg-red-50 border border-red-200 flex items-center justify-center shrink-0 shadow-xs p-1">
+                    <img
+                      src="/branding/life-saver-badge.svg"
+                      alt="Life Saver Badge"
+                      className="w-full h-full object-contain"
+                    />
+                  </div>
+                ) : (
+                  <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 shadow-xs ${styles.iconBg}`}>
+                    <Icon className="w-5 h-5" />
+                  </div>
+                )}
                 {isEarned ? (
                   <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold ${styles.badgeBg}`}>
                     <CheckCircle2 className="w-3 h-3" />
