@@ -24,7 +24,7 @@ const typeStyles = {
   },
 };
 
-export default function Alert({ type = 'info', title, message, dismissible = false }) {
+export default function Alert({ type = 'info', title, message, dismissible = false, className = '' }) {
   const [visible, setVisible] = useState(true);
   if (!visible) return null;
 
@@ -32,7 +32,7 @@ export default function Alert({ type = 'info', title, message, dismissible = fal
   const IconComponent = style.icon;
 
   return (
-    <div className={`rounded-lg border-l-4 p-4 ${style.bg}`}>
+    <div className={`rounded-lg border-l-4 p-4 ${style.bg} ${className}`}>
       <div className="flex items-start">
         <IconComponent className={`w-5 h-5 mt-0.5 ${style.iconColor}`} />
         <div className="ml-3 flex-1">

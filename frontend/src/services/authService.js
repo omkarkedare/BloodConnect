@@ -17,6 +17,10 @@ const authService = {
   getCurrentUser: () => api.get('/auth/me'),
   updateCurrentUser: (data) => api.put('/auth/me', data),
   changePassword: (data) => api.post('/auth/change-password', data),
+  forgotPassword: (email) => api.post('/auth/forgot-password', { email }),
+  resendResetOtp: (email) => api.post('/auth/resend-otp', { email }),
+  verifyResetOtp: (data) => api.post('/auth/verify-otp', data),
+  resetPassword: (data) => api.post('/auth/reset-password', data),
   logout: () => {
     localStorage.removeItem('access_token');
     localStorage.removeItem('user');

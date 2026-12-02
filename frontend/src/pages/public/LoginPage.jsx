@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { LogIn, Mail, Lock } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
 import Button from '../../components/ui/Button';
@@ -13,6 +13,8 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const { login } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const passwordResetSuccess = Boolean(location.state?.passwordReset);
 
   const handleChange = (e) => setForm({ ...form, [e.target.name]: e.target.value });
 
@@ -85,6 +87,13 @@ export default function LoginPage() {
             <p className="text-surface-500">Sign in to your account to continue.</p>
           </div>
 
+          {passwordResetSuccess && !error && (
+            <Alert
+              type="success"
+              message="Your password has been reset. Please sign in with your new password."
+              className="mb-6"
+            />
+          )}
           {error && <Alert type="error" message={error} className="mb-6" />}
 
           <form onSubmit={handleSubmit} className="space-y-5 w-full">
@@ -98,16 +107,26 @@ export default function LoginPage() {
               placeholder="Enter your email" 
               required 
             />
-            <Input 
-              label="Password" 
-              name="password" 
-              type="password" 
-              icon={Lock} 
-              value={form.password} 
-              onChange={handleChange} 
-              placeholder="Enter your password" 
-              required 
-            />
+            <div>
+              <Input 
+                label="Password" 
+                name="password" 
+                type="password" 
+                icon={Lock} 
+                value={form.password} 
+                onChange={handleChange} 
+                placeholder="Enter your password" 
+                required 
+              />
+              <div className="mt-2 flex justify-end">
+                <Link
+                  to="/forgot-password"
+                  className="text-sm font-semibold text-primary-600 hover:text-primary-700 hover:underline"
+                >
+                  Forgot Password?
+                </Link>
+              </div>
+            </div>
             <Button type="submit" className="w-full py-3 mt-4 text-lg" loading={loading} icon={LogIn}>
               Sign In
             </Button>

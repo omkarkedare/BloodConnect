@@ -12,6 +12,7 @@ from app.models.blood_request import BloodRequest
 from app.models.donor_response import DonorResponse
 from app.models.donation_record import DonationRecord
 from app.models.notification import Notification
+from app.models.password_reset_otp import PasswordResetOTP
 from app.models.blood_centre import (
     BloodCentre,
     BloodCentreStaff,
@@ -28,6 +29,7 @@ __all__ = [
     "DonorResponse",
     "DonationRecord",
     "Notification",
+    "PasswordResetOTP",
     "BloodCentre",
     "BloodCentreStaff",
     "BloodInventoryBatch",

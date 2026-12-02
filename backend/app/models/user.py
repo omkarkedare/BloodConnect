@@ -32,6 +32,7 @@ class User(Base):
     )
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     is_verified: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    token_version: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
     created_at: Mapped[datetime] = mapped_column(
         DateTime, nullable=False, default=lambda: datetime.now(timezone.utc)
     )
@@ -70,6 +71,12 @@ class User(Base):
     notifications: Mapped[List["Notification"]] = relationship(
         "Notification", back_populates="user", cascade="all, delete-orphan",
         foreign_keys="Notification.user_id",
+    )
+
+    # One-to-Many: User → PasswordResetOTP
+    password_reset_otps: Mapped[List["PasswordResetOTP"]] = relationship(
+        "PasswordResetOTP", back_populates="user", cascade="all, delete-orphan",
+        foreign_keys="PasswordResetOTP.user_id",
     )
 
     # ── Table indexes ──────────────────────────────────────────

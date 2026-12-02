@@ -32,7 +32,8 @@ def get_optional_current_user(
         )
         token_data = TokenPayload(**payload)
         user = db.query(User).filter(User.id == token_data.sub).first()
-        if user and user.is_active:
+        token_tv = token_data.tv if token_data.tv is not None else 1
+        if user and user.is_active and token_tv == (user.token_version or 1):
             return user
     except Exception:
         pass
@@ -54,6 +55,12 @@ def get_current_user(
     user = db.query(User).filter(User.id == token_data.sub).first()
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
+    token_tv = token_data.tv if token_data.tv is not None else 1
+    if token_tv != (user.token_version or 1):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Could not validate credentials",
+        )
     return user
 
 from app.utils.enums import UserRole

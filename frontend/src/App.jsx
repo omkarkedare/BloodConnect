@@ -17,6 +17,9 @@ import BloodGroupsPage from './pages/public/BloodGroupsPage';
 import ContactPage from './pages/public/ContactPage';
 import LoginPage from './pages/public/LoginPage';
 import RegisterPage from './pages/public/RegisterPage';
+import ForgotPasswordPage from './pages/public/ForgotPasswordPage';
+import VerifyOtpPage from './pages/public/VerifyOtpPage';
+import ResetPasswordPage from './pages/public/ResetPasswordPage';
 import VerifyCertificatePage from './pages/public/VerifyCertificatePage';
 
 // Donor pages
@@ -79,6 +82,9 @@ export default function App() {
           {/* Auth Routes */}
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
+          <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+          <Route path="/verify-otp" element={<VerifyOtpPage />} />
+          <Route path="/reset-password" element={<ResetPasswordPage />} />
           <Route path="/register-blood-centre" element={<RegisterBloodCentrePage />} />
 
           {/* Public Routes */}

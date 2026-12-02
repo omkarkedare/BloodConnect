@@ -1,6 +1,6 @@
 from datetime import timedelta
 from typing import Any
-from fastapi import APIRouter, Depends, HTTPException, status, Query
+from fastapi import APIRouter, Depends, HTTPException, Request, status, Query
 from app.utils.enums import UserRole
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
@@ -8,13 +8,28 @@ from sqlalchemy.orm import Session
 from app.core import security
 from app.core.config import settings
 from app.core.deps import get_current_user, get_current_active_user
+from app.core.rate_limiter import extract_client_ip
 from app.database.database import get_db
 from app.models.user import User
 from app.schemas.user import UserCreate, UserResponse, UserUpdate
 from app.schemas.blood_centre import BloodCentreRegisterRequest, BloodCentreResponse
-from app.schemas.auth import PasswordChangeRequest
+from app.schemas.auth import (
+    ForgotPasswordRequest,
+    ForgotPasswordResponse,
+    MessageResponse,
+    PasswordChangeRequest,
+    ResendOtpRequest,
+    ResetPasswordRequest,
+    VerifyOtpRequest,
+    VerifyOtpResponse,
+)
 from app.schemas.token import Token
 from app.models.blood_centre import BloodCentre, BloodCentreStaff
+from app.services.password_reset import (
+    complete_password_reset,
+    request_password_reset_otp,
+    verify_password_reset_otp,
+)
 from app.utils.enums import BloodCentreStaffRole, BloodCentreStatus
 
 router = APIRouter()
@@ -28,7 +43,7 @@ def register(
 ) -> Any:
     """
     Register a new user.
-    """
+    """ 
     if role not in [UserRole.DONOR.value, UserRole.REQUESTER.value]:
         raise HTTPException(status_code=400, detail="Invalid role specified. Cannot register as admin.")
 
@@ -57,7 +72,7 @@ def register_blood_centre(
     db: Session = Depends(get_db),
     centre_in: BloodCentreRegisterRequest,
 ) -> Any:
-    """Register a blood centre account (starts in pending_approval until admin verifies licence)."""
+    """Register a blood centre account (starts in pending_approval until admin verifies licence).""" 
     if db.query(User).filter(User.email == centre_in.email).first():
         raise HTTPException(
             status_code=400,
@@ -130,11 +145,12 @@ def login_access_token(
     elif user.role == UserRole.BLOOD_CENTRE.value:
         from app.core.deps import validate_blood_centre_user_access
         validate_blood_centre_user_access(db, user)
-
     access_token_expires = timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
     return {
         "access_token": security.create_access_token(
-            user.id, expires_delta=access_token_expires
+            user.id,
+            expires_delta=access_token_expires,
+            token_version=user.token_version or 1,
         ),
         "token_type": "bearer",
     }
@@ -196,4 +212,67 @@ def change_password(
     db.add(current_user)
     db.commit()
     return {"message": "Password changed successfully."}
+
+
+@router.post("/forgot-password", response_model=ForgotPasswordResponse)
+def forgot_password(
+    *,
+    request: Request,
+    db: Session = Depends(get_db),
+    payload: ForgotPasswordRequest,
+) -> Any:
+    """Request a 6-digit password reset OTP delivered via real Gmail SMTP."""
+    return request_password_reset_otp(
+        db,
+        email=str(payload.email),
+        client_ip=extract_client_ip(request),
+    )
+
+
+@router.post("/resend-otp", response_model=ForgotPasswordResponse)
+def resend_password_reset_otp(
+    *,
+    request: Request,
+    db: Session = Depends(get_db),
+    payload: ResendOtpRequest,
+) -> Any:
+    """Invalidate previous OTPs and resend a fresh 6-digit OTP after cooldown."""
+    return request_password_reset_otp(
+        db,
+        email=str(payload.email),
+        client_ip=extract_client_ip(request),
+    )
+
+
+@router.post("/verify-otp", response_model=VerifyOtpResponse)
+def verify_reset_otp(
+    *,
+    request: Request,
+    db: Session = Depends(get_db),
+    payload: VerifyOtpRequest,
+) -> Any:
+    """Verify 6-digit OTP and return a single-use reset authorization token."""
+    return verify_password_reset_otp(
+        db,
+        email=str(payload.email),
+        otp_code=payload.otp,
+        client_ip=extract_client_ip(request),
+    )
+
+
+@router.post("/reset-password", response_model=MessageResponse)
+def reset_password_with_token(
+    *,
+    request: Request,
+    db: Session = Depends(get_db),
+    payload: ResetPasswordRequest,
+) -> Any:
+    """Reset password using single-use authorization token and invalidate active sessions."""
+    return complete_password_reset(
+        db,
+        reset_token=payload.reset_token,
+        new_password=payload.new_password,
+        confirm_password=payload.confirm_password,
+        client_ip=extract_client_ip(request),
+    )
 
