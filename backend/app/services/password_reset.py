@@ -16,6 +16,7 @@ from app.core.rate_limiter import (
     forgot_password_email_cooldown_limiter,
     forgot_password_email_hourly_limiter,
     forgot_password_ip_limiter,
+    login_account_limiter,
     reset_password_ip_limiter,
     verify_otp_ip_limiter,
     verify_otp_pair_limiter,
@@ -78,6 +79,7 @@ def request_password_reset_otp(db: Session, *, email: str, client_ip: str) -> di
 
     # 1. IP-based rate limiting (persistent DB-backed)
     forgot_password_ip_limiter.check_and_record(
+        db,
         client_ip,
         "Too many password reset requests from your network. Please try again shortly.",
     )
@@ -91,10 +93,12 @@ def request_password_reset_otp(db: Session, *, email: str, client_ip: str) -> di
 
     # 3. Account/email-level cooldown & hourly rate limiting (evaluated uniformly for all emails)
     forgot_password_email_cooldown_limiter.ensure_allowed(
+        db,
         normalized_email,
         f"Please wait {cooldown_seconds} seconds before requesting another verification code.",
     )
     forgot_password_email_hourly_limiter.ensure_allowed(
+        db,
         normalized_email,
         "Too many verification code requests for this email. Please try again later.",
     )
@@ -188,8 +192,8 @@ def request_password_reset_otp(db: Session, *, email: str, client_ip: str) -> di
             ) from exc
 
     # Record cooldown and hourly usage uniformly (prevents account enumeration)
-    forgot_password_email_cooldown_limiter.record(normalized_email)
-    forgot_password_email_hourly_limiter.record(normalized_email)
+    forgot_password_email_cooldown_limiter.record(db, normalized_email)
+    forgot_password_email_hourly_limiter.record(db, normalized_email)
 
     return {
         "message": "If an active account exists with that email, a 6-digit verification code has been sent.",
@@ -210,10 +214,12 @@ def verify_password_reset_otp(
     pair_key = f"{client_ip}:{normalized_email}"
 
     verify_otp_ip_limiter.check_and_record(
+        db,
         client_ip,
         "Too many verification attempts from your network. Please try again later.",
     )
     verify_otp_pair_limiter.check_and_record(
+        db,
         pair_key,
         "Too many failed verification attempts. Please request a new verification code.",
     )
@@ -297,7 +303,7 @@ def verify_password_reset_otp(
 
     db.commit()
 
-    verify_otp_pair_limiter.clear(pair_key)
+    verify_otp_pair_limiter.clear(db, pair_key)
 
     return {
         "message": "Verification code confirmed. You may now set a new password.",
@@ -319,6 +325,7 @@ def complete_password_reset(
     Updates password hash securely and bumps token_version to invalidate existing sessions.
     """
     reset_password_ip_limiter.check_and_record(
+        db,
         client_ip,
         "Too many password reset attempts from your network. Please try again shortly.",
     )
@@ -384,6 +391,7 @@ def complete_password_reset(
     db.add(user)
     _invalidate_active_otps(db, user.id, now)
     db.commit()
+    login_account_limiter.clear(db, _normalize_email(user.email))
 
     return {
         "message": "Your password has been reset successfully. Please sign in with your new password.",

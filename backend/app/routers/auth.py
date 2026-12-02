@@ -8,7 +8,14 @@ from sqlalchemy.orm import Session
 from app.core import security
 from app.core.config import settings
 from app.core.deps import get_current_user, get_current_active_user
-from app.core.rate_limiter import extract_client_ip
+from app.core.rate_limiter import (
+    change_password_user_limiter,
+    extract_client_ip,
+    login_account_limiter,
+    login_ip_limiter,
+    login_pair_limiter,
+    register_ip_limiter,
+)
 from app.database.database import get_db
 from app.models.user import User
 from app.schemas.user import UserCreate, UserResponse, UserUpdate
@@ -37,13 +44,19 @@ router = APIRouter()
 @router.post("/register", response_model=UserResponse)
 def register(
     *,
+    request: Request,
     db: Session = Depends(get_db),
     user_in: UserCreate,
     role: str = Query("donor", description="User role: donor or requester")
 ) -> Any:
     """
     Register a new user.
-    """ 
+    """
+    register_ip_limiter.check_and_record(
+        db,
+        extract_client_ip(request),
+        "Too many registration attempts from your network. Please try again later.",
+    )
     if role not in [UserRole.DONOR.value, UserRole.REQUESTER.value]:
         raise HTTPException(status_code=400, detail="Invalid role specified. Cannot register as admin.")
 
@@ -69,10 +82,16 @@ def register(
 @router.post("/register-blood-centre", response_model=BloodCentreResponse, status_code=status.HTTP_201_CREATED)
 def register_blood_centre(
     *,
+    request: Request,
     db: Session = Depends(get_db),
     centre_in: BloodCentreRegisterRequest,
 ) -> Any:
-    """Register a blood centre account (starts in pending_approval until admin verifies licence).""" 
+    """Register a blood centre account (starts in pending_approval until admin verifies licence)."""
+    register_ip_limiter.check_and_record(
+        db,
+        extract_client_ip(request),
+        "Too many registration attempts from your network. Please try again later.",
+    )
     if db.query(User).filter(User.email == centre_in.email).first():
         raise HTTPException(
             status_code=400,
@@ -130,15 +149,41 @@ def register_blood_centre(
 
 @router.post("/login", response_model=Token)
 def login_access_token(
-    db: Session = Depends(get_db), form_data: OAuth2PasswordRequestForm = Depends()
+    request: Request,
+    db: Session = Depends(get_db),
+    form_data: OAuth2PasswordRequestForm = Depends(),
 ) -> Any:
     """
     OAuth2 compatible token login, get an access token for future requests.
     """
+    client_ip = extract_client_ip(request)
+    normalized_username = (form_data.username or "").strip().lower()
+    pair_key = f"{client_ip}:{normalized_username}"
+
+    login_ip_limiter.check_and_record(
+        db,
+        client_ip,
+        "Too many login attempts from your network. Please try again later.",
+    )
+    login_pair_limiter.check_and_record(
+        db,
+        pair_key,
+        "Too many failed login attempts for this account. Please try again later.",
+    )
+    login_account_limiter.check_and_record(
+        db,
+        normalized_username,
+        "Too many failed login attempts for this account across multiple locations. Please try again later.",
+    )
+
     user = db.query(User).filter(User.email == form_data.username).first()
     if not user or not security.verify_password(form_data.password, user.password_hash):
         raise HTTPException(status_code=400, detail="Incorrect email or password")
-    elif not user.is_active:
+
+    login_pair_limiter.clear(db, pair_key)
+    login_account_limiter.clear(db, normalized_username)
+
+    if not user.is_active:
         raise HTTPException(status_code=400, detail="Inactive user")
     elif user.role == UserRole.ADMIN.value and not user.is_verified:
         raise HTTPException(status_code=403, detail="Admin account is not verified")
@@ -196,11 +241,19 @@ def change_password(
     Verifies current password, ensures new password meets length rules,
     and prevents reusing the current password.
     """
+    user_key = str(current_user.id)
+    change_password_user_limiter.check_and_record(
+        db,
+        user_key,
+        "Too many failed password change attempts. Please try again later.",
+    )
     if not security.verify_password(password_in.current_password, current_user.password_hash):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Incorrect current password.",
         )
+
+    change_password_user_limiter.clear(db, user_key)
 
     if security.verify_password(password_in.new_password, current_user.password_hash):
         raise HTTPException(

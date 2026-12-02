@@ -20,6 +20,7 @@ FULL_SUITES=(
   test_admin_settings_security.py
   test_profile_dashboard_review.py
   test_donor_cooldown_safety.py
+  test_persistent_rate_limiter.py
 )
 
 run_frontend() {

@@ -5,6 +5,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import settings
+from app.core.rate_limiter import cleanup_expired_rate_limit_buckets
 from app.database.database import SessionLocal, test_db_connection
 from app.routers import health, auth, donors, blood_requests, responses, donations, admin, notifications, blood_centres
 from app.services.blood_centre import process_due_centre_fallbacks
@@ -17,6 +18,7 @@ async def _fallback_scheduler_loop(interval_seconds: int = 60):
         db = SessionLocal()
         try:
             process_due_centre_fallbacks(db)
+            cleanup_expired_rate_limit_buckets(db)
         except Exception as exc:
             print(f"  ⚠️  Fallback scheduler pass error: {exc}")
         finally:

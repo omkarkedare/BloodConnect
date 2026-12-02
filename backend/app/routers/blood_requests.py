@@ -1,9 +1,19 @@
-from datetime import date, datetime
+from datetime import date, datetime, timedelta, timezone
 from typing import Any, List, Optional
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from sqlalchemy import func
 from sqlalchemy.orm import Session, selectinload, joinedload
 
+from app.core.config import get_settings
 from app.core.deps import get_current_active_user, get_current_requester_user
+from app.core.rate_limiter import (
+    blood_request_critical_ip_limiter,
+    blood_request_critical_user_limiter,
+    blood_request_dedupe_limiter,
+    blood_request_ip_limiter,
+    blood_request_user_limiter,
+    extract_client_ip,
+)
 from app.database.database import get_db
 from app.models.user import User
 from app.models.blood_request import BloodRequest
@@ -41,13 +51,78 @@ router = APIRouter()
 @router.post("/", response_model=BloodRequestResponse)
 def create_blood_request(
     *,
+    request: Request,
     db: Session = Depends(get_db),
     request_in: BloodRequestCreate,
     current_user: User = Depends(get_current_requester_user),
 ) -> Any:
-    """Create a new blood request."""
+    """Create a new blood request with emergency-safe persistent rate limiting and duplicate protection."""
     if request_in.units_needed < 1:
         raise HTTPException(status_code=400, detail="Units needed must be at least 1.")
+
+    client_ip = extract_client_ip(request)
+    is_critical = request_in.urgency == UrgencyLevel.CRITICAL
+    if is_critical:
+        blood_request_critical_ip_limiter.check_and_record(
+            db,
+            client_ip,
+            "Too many critical blood request attempts from your network. Please try again shortly.",
+        )
+    else:
+        blood_request_ip_limiter.check_and_record(
+            db,
+            client_ip,
+            "Too many blood request attempts from your network. Please try again shortly.",
+        )
+
+    component_val = request_in.component.value if hasattr(request_in.component, "value") else str(request_in.component or "whole_blood")
+    dedupe_seconds = int(get_settings().BLOOD_REQUEST_DUPLICATE_WINDOW_SECONDS)
+    if dedupe_seconds > 0:
+        patient_norm = request_in.patient_name.strip().lower()
+        hospital_norm = request_in.hospital_name.strip().lower()
+        dedupe_cutoff = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(seconds=dedupe_seconds)
+        duplicate = (
+            db.query(BloodRequest)
+            .filter(
+                BloodRequest.requester_id == current_user.id,
+                BloodRequest.status == RequestStatus.OPEN.value,
+                func.lower(BloodRequest.patient_name) == patient_norm,
+                BloodRequest.blood_group == request_in.blood_group.value,
+                BloodRequest.component == component_val,
+                func.lower(BloodRequest.hospital_name) == hospital_norm,
+                BloodRequest.required_date == request_in.required_date,
+                BloodRequest.created_at >= dedupe_cutoff,
+            )
+            .first()
+        )
+        if duplicate is not None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="A duplicate open blood request for this patient and hospital was recently submitted.",
+            )
+        dedupe_key = (
+            f"{current_user.id}:{patient_norm}:{request_in.blood_group.value}:"
+            f"{component_val}:{hospital_norm}:{request_in.required_date.isoformat()}"
+        )
+        blood_request_dedupe_limiter.check_and_record(
+            db,
+            dedupe_key,
+            "A duplicate open blood request for this patient and hospital was recently submitted.",
+            status_code=status.HTTP_409_CONFLICT,
+        )
+
+    if is_critical:
+        blood_request_critical_user_limiter.check_and_record(
+            db,
+            str(current_user.id),
+            "Critical blood request limit reached. Please wait before submitting another request.",
+        )
+    else:
+        blood_request_user_limiter.check_and_record(
+            db,
+            str(current_user.id),
+            "Blood request creation limit reached. Please wait before submitting another request.",
+        )
 
     db_request = BloodRequest(
         requester_id=current_user.id,
@@ -63,7 +138,7 @@ def create_blood_request(
         description=request_in.description,
         expires_at=request_in.expires_at,
         status=RequestStatus.OPEN.value,
-        component=request_in.component.value if hasattr(request_in.component, "value") else str(request_in.component or "whole_blood"),
+        component=component_val,
     )
     db.add(db_request)
     db.flush()

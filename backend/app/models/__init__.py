@@ -13,6 +13,7 @@ from app.models.donor_response import DonorResponse
 from app.models.donation_record import DonationRecord
 from app.models.notification import Notification
 from app.models.password_reset_otp import PasswordResetOTP
+from app.models.rate_limit_bucket import RateLimitBucket
 from app.models.blood_centre import (
     BloodCentre,
     BloodCentreStaff,
@@ -30,6 +31,7 @@ __all__ = [
     "DonationRecord",
     "Notification",
     "PasswordResetOTP",
+    "RateLimitBucket",
     "BloodCentre",
     "BloodCentreStaff",
     "BloodInventoryBatch",
