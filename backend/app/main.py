@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.core.config import settings
+from app.core.config import get_settings, is_workers_runtime, settings
 from app.core.rate_limiter import cleanup_expired_rate_limit_buckets
 from app.database.database import SessionLocal, test_db_connection
 from app.routers import health, auth, donors, blood_requests, responses, donations, admin, notifications, blood_centres
@@ -12,24 +12,46 @@ from app.services.blood_centre import process_due_centre_fallbacks
 import app.models  # noqa: F401 — register all models with Base.metadata
 
 
-async def _fallback_scheduler_loop(interval_seconds: int = 60):
+class DynamicCORSMiddleware(CORSMiddleware):
+    """Evaluate allowed CORS origins dynamically from active runtime settings."""
+
+    def is_allowed_origin(self, origin: str) -> bool:
+        active = get_settings()
+        allowed = active.cors_origins_list
+        if "*" in allowed or origin in allowed:
+            return True
+        app_url = (active.APP_URL or "").strip().rstrip("/")
+        if app_url and origin == app_url:
+            return True
+        return False
+
+
+async def _fallback_scheduler_loop(interval_seconds: int = 60, retry_seconds: int = 10):
     """Run startup recovery + 60-second fallback checks cleanly until cancelled."""
     while True:
         db = SessionLocal()
+        sleep_for = interval_seconds
         try:
             process_due_centre_fallbacks(db)
             cleanup_expired_rate_limit_buckets(db)
         except Exception as exc:
+            sleep_for = retry_seconds
             print(f"  ⚠️  Fallback scheduler pass error: {exc}")
         finally:
             db.close()
-        await asyncio.sleep(interval_seconds)
+        await asyncio.sleep(sleep_for)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Application startup and shutdown events."""
-    # Startup
+    # In Cloudflare Workers, startup network I/O is forbidden and Cron Triggers
+    # execute process_due_centre_fallbacks() via WorkerEntrypoint.scheduled().
+    if is_workers_runtime():
+        yield
+        return
+
+    # Local Uvicorn startup
     print("\n" + "=" * 60)
     print("  Blood Donor Management System — API Server")
     print("=" * 60)
@@ -48,7 +70,7 @@ async def lifespan(app: FastAPI):
     print("  📖 ReDoc: http://localhost:8000/redoc")
     print("=" * 60 + "\n")
 
-    scheduler_task = asyncio.create_task(_fallback_scheduler_loop(60)) if db_ok else None
+    scheduler_task = asyncio.create_task(_fallback_scheduler_loop(60))
 
     yield
 
@@ -72,10 +94,10 @@ app = FastAPI(
     redoc_url="/redoc",
 )
 
-# CORS Middleware
+# CORS Middleware (dynamic per-request origin resolution for Workers + local dev)
 app.add_middleware(
-    CORSMiddleware,
-    allow_origins=settings.cors_origins_list,
+    DynamicCORSMiddleware,
+    allow_origins=[],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

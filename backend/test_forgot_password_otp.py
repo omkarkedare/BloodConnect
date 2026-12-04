@@ -488,3 +488,104 @@ def test_concurrent_otp_verification_is_atomic_single_use(client, db):
     assert statuses.count(200) == 1
     assert statuses.count(400) == 3
 
+
+def test_brevo_provider_sends_otp_email_and_verifies_end_to_end(client, db):
+    import json
+    import re
+    import urllib.error
+    from app.core.config import Settings, get_settings, reset_runtime_settings, set_runtime_settings
+
+    user = _make_user(db, "brevo_otp@example.com")
+    base = get_settings().model_dump()
+    base.update(
+        {
+            "EMAIL_PROVIDER": "brevo",
+            "BREVO_API_KEY": "xkeysib-test-fake-key",
+            "BREVO_SENDER_EMAIL": "noreply@bloodconnect.example.com",
+            "BREVO_SENDER_NAME": "BloodConnect",
+        }
+    )
+    tok = set_runtime_settings(Settings(**base))
+    captured = {}
+
+    class _FakeResp:
+        status = 201
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+    def fake_urlopen(req, timeout=15, context=None):
+        captured["url"] = req.full_url
+        captured["method"] = req.get_method()
+        captured["headers"] = dict(req.header_items())
+        captured["payload"] = json.loads(req.data.decode("utf-8")) if req.data else None
+        return _FakeResp()
+
+    try:
+        with patch("app.services.email_service.urllib.request.urlopen", side_effect=fake_urlopen):
+            res = client.post("/api/auth/forgot-password", json={"email": user.email})
+        assert res.status_code == 200
+        assert captured["url"] == "https://api.brevo.com/v3/smtp/email"
+        assert captured["method"] == "POST"
+        assert captured["headers"].get("Api-key") == "xkeysib-test-fake-key"
+        assert captured["payload"]["sender"]["email"] == "noreply@bloodconnect.example.com"
+        assert captured["payload"]["to"] == [{"email": user.email}]
+        assert "BloodConnect" in captured["payload"]["htmlContent"]
+
+        match = re.search(r"\b(\d{6})\b", captured["payload"]["textContent"])
+        assert match is not None
+        otp = match.group(1)
+
+        verify_res = client.post("/api/auth/verify-otp", json={"email": user.email, "otp": otp})
+        assert verify_res.status_code == 200
+        reset_token = verify_res.json()["reset_token"]
+
+        reset_res = client.post(
+            "/api/auth/reset-password",
+            json={
+                "reset_token": reset_token,
+                "new_password": "NewBrevoPass123!",
+                "confirm_password": "NewBrevoPass123!",
+            },
+        )
+        assert reset_res.status_code == 200
+    finally:
+        reset_runtime_settings(tok)
+
+
+def test_brevo_provider_handles_missing_config_and_api_errors_safely(client, db):
+    import urllib.error
+    from app.core.config import Settings, get_settings, reset_runtime_settings, set_runtime_settings
+
+    user = _make_user(db, "brevo_err@example.com")
+    base = get_settings().model_dump()
+    base.update({"EMAIL_PROVIDER": "brevo", "BREVO_API_KEY": "", "BREVO_SENDER_EMAIL": ""})
+    tok = set_runtime_settings(Settings(**base))
+    try:
+        res_unconfigured = client.post("/api/auth/forgot-password", json={"email": user.email})
+        assert res_unconfigured.status_code == 503
+    finally:
+        reset_runtime_settings(tok)
+
+    base.update(
+        {
+            "EMAIL_PROVIDER": "brevo",
+            "BREVO_API_KEY": "xkeysib-test-fake-key",
+            "BREVO_SENDER_EMAIL": "noreply@bloodconnect.example.com",
+        }
+    )
+    tok = set_runtime_settings(Settings(**base))
+    try:
+        http_err = urllib.error.HTTPError(
+            "https://api.brevo.com/v3/smtp/email", 401, "Unauthorized", {}, None
+        )
+        with patch("app.services.email_service.urllib.request.urlopen", side_effect=http_err):
+            res_err = client.post("/api/auth/forgot-password", json={"email": user.email})
+        assert res_err.status_code == 503
+        assert "xkeysib" not in res_err.text
+    finally:
+        reset_runtime_settings(tok)
+

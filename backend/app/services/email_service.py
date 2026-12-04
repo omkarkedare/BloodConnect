@@ -1,16 +1,23 @@
-"""Real Gmail SMTP email service (STARTTLS) with BloodConnect-branded HTML templates."""
+"""Email delivery service supporting Gmail SMTP (STARTTLS) and Brevo HTTPS API."""
 
 from contextlib import contextmanager
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 import html
+import json
 import logging
 import smtplib
 import ssl
+from typing import Optional
+import urllib.error
+import urllib.request
 
 from app.core.config import get_settings
 
 logger = logging.getLogger(__name__)
+
+BREVO_SEND_URL = "https://api.brevo.com/v3/smtp/email"
+BREVO_ACCOUNT_URL = "https://api.brevo.com/v3/account"
 
 _PLACEHOLDER_VALUES = {
     "",
@@ -18,15 +25,41 @@ _PLACEHOLDER_VALUES = {
     "your-16-char-google-app-password",
     "replace-with-gmail",
     "replace-with-app-password",
+    "your-brevo-api-key",
+    "your-verified-sender@example.com",
+    "replace-with-brevo-api-key",
 }
 
 
 class EmailDeliveryError(Exception):
-    """Raised when SMTP is not configured or real email delivery fails."""
+    """Raised when email provider is not configured or real email delivery fails."""
+
+
+def _active_email_provider() -> str:
+    cfg = get_settings()
+    return (getattr(cfg, "EMAIL_PROVIDER", "smtp") or "smtp").strip().lower()
+
+
+def is_brevo_configured() -> bool:
+    """Return True when Brevo API key and verified sender email are configured."""
+    cfg = get_settings()
+    api_key = (getattr(cfg, "BREVO_API_KEY", "") or "").strip()
+    sender_email = (getattr(cfg, "BREVO_SENDER_EMAIL", "") or "").strip()
+    if api_key.lower() in _PLACEHOLDER_VALUES or sender_email.lower() in _PLACEHOLDER_VALUES:
+        return False
+    if "@" not in sender_email:
+        return False
+    return True
 
 
 def is_smtp_configured() -> bool:
-    """Return True only when required Gmail SMTP settings and credentials are present."""
+    """Return True when the active email provider ('smtp' or 'brevo') is configured."""
+    provider = _active_email_provider()
+    if provider == "brevo":
+        return is_brevo_configured()
+    if provider != "smtp":
+        return False
+
     cfg = get_settings()
     host = (cfg.SMTP_HOST or "").strip()
     email = (cfg.SMTP_EMAIL or "").strip()
@@ -162,8 +195,51 @@ def _connect_and_authenticate():
         yield server
 
 
+def _brevo_request(url: str, *, method: str = "GET", payload: Optional[dict] = None) -> None:
+    """Execute an authenticated HTTPS request to Brevo's v3 API without logging secrets."""
+    if not is_brevo_configured():
+        raise EmailDeliveryError("Password reset email service is not configured.")
+
+    cfg = get_settings()
+    api_key = cfg.BREVO_API_KEY.strip()
+    timeout = int(getattr(cfg, "BREVO_TIMEOUT_SECONDS", 15) or 15)
+    body_bytes = json.dumps(payload).encode("utf-8") if payload is not None else None
+    headers = {
+        "api-key": api_key,
+        "Accept": "application/json",
+    }
+    if body_bytes is not None:
+        headers["Content-Type"] = "application/json"
+
+    req = urllib.request.Request(url, data=body_bytes, headers=headers, method=method)
+    ssl_ctx = ssl.create_default_context()
+    try:
+        with urllib.request.urlopen(req, timeout=timeout, context=ssl_ctx) as resp:
+            status_code = getattr(resp, "status", 200)
+            if status_code >= 400:
+                logger.error("Brevo API returned HTTP %s.", status_code)
+                raise EmailDeliveryError("Unable to send verification email at this time.")
+    except EmailDeliveryError:
+        raise
+    except urllib.error.HTTPError as exc:
+        logger.error("Brevo API HTTP error (%s).", exc.code)
+        if exc.code in (401, 403):
+            raise EmailDeliveryError("Unable to authenticate with email server.") from exc
+        raise EmailDeliveryError("Unable to send verification email at this time.") from exc
+    except (urllib.error.URLError, OSError, TimeoutError) as exc:
+        logger.error("Brevo API request failed (%s).", type(exc).__name__)
+        raise EmailDeliveryError("Unable to send verification email at this time.") from exc
+
+
 def verify_smtp_connection() -> None:
-    """Verify SMTP connectivity and authentication without sending an email (prevents enumeration)."""
+    """Verify active email provider connectivity and authentication without sending an email."""
+    provider = _active_email_provider()
+    if provider == "brevo":
+        _brevo_request(BREVO_ACCOUNT_URL, method="GET")
+        return
+    if provider != "smtp":
+        raise EmailDeliveryError("Password reset email service is not configured.")
+
     try:
         with _connect_and_authenticate() as server:
             server.noop()
@@ -184,11 +260,26 @@ def send_email(
     html_body: str,
     text_body: str,
 ) -> None:
-    """Send an email synchronously via Gmail SMTP with STARTTLS. Never simulates delivery."""
+    """Send an email synchronously via the configured provider ('smtp' or 'brevo')."""
     if not is_smtp_configured():
         raise EmailDeliveryError("Password reset email service is not configured.")
 
+    provider = _active_email_provider()
     cfg = get_settings()
+
+    if provider == "brevo":
+        sender_email = cfg.BREVO_SENDER_EMAIL.strip()
+        sender_name = (getattr(cfg, "BREVO_SENDER_NAME", "") or cfg.SMTP_FROM_NAME or "BloodConnect").strip()
+        payload = {
+            "sender": {"name": sender_name, "email": sender_email},
+            "to": [{"email": recipient_email}],
+            "subject": subject,
+            "htmlContent": html_body,
+            "textContent": text_body,
+        }
+        _brevo_request(BREVO_SEND_URL, method="POST", payload=payload)
+        return
+
     smtp_email = cfg.SMTP_EMAIL.strip()
     from_name = (cfg.SMTP_FROM_NAME or "BloodConnect").strip()
 

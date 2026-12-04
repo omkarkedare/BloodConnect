@@ -9,6 +9,7 @@ Never falls back silently to weaker in-memory limits.
 from datetime import datetime, timedelta, timezone
 import hashlib
 import hmac
+import ipaddress
 import math
 import random
 import threading
@@ -31,31 +32,56 @@ def _utcnow_naive() -> datetime:
     return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
+def _is_trusted_proxy(ip_str: str, trusted_entries: set[str]) -> bool:
+    """Return True if ip_str matches an exact trusted proxy entry or trusted CIDR range."""
+    if not ip_str:
+        return False
+    if ip_str in trusted_entries:
+        return True
+    try:
+        addr = ipaddress.ip_address(ip_str)
+    except ValueError:
+        return False
+    for entry in trusted_entries:
+        if "/" not in entry:
+            continue
+        try:
+            if addr in ipaddress.ip_network(entry, strict=False):
+                return True
+        except ValueError:
+            continue
+    return False
+
+
 def extract_client_ip(request: Request) -> str:
     """
     Extract client IP safely.
     - In Cloudflare Workers runtime: trusts authentic CF-Connecting-IP (then X-Real-IP / rightmost XFF).
-    - Behind configured trusted proxies (TRUSTED_PROXY_IPS): trusts X-Real-IP / rightmost XFF
-      (and CF-Connecting-IP only if proxy is trusted).
+    - Behind configured trusted proxies (TRUSTED_PROXY_IPS, supporting exact IPs and CIDRs):
+      walks X-Forwarded-For right-to-left skipping trusted proxy hops (then X-Real-IP / CF-Connecting-IP).
     - Direct connections from untrusted sockets ignore spoofable forwarding headers.
     """
     socket_ip = request.client.host.strip() if request.client and request.client.host else ""
     trusted_proxies = get_settings().trusted_proxy_ips_set
+    workers_mode = is_workers_runtime()
 
-    if is_workers_runtime() or socket_ip in trusted_proxies or socket_ip == "":
+    if workers_mode or socket_ip == "" or _is_trusted_proxy(socket_ip, trusted_proxies):
         cf_ip = request.headers.get("CF-Connecting-IP")
         if cf_ip and cf_ip.strip():
             return cf_ip.strip()[:45]
 
-        real_ip = request.headers.get("X-Real-IP")
-        if real_ip and real_ip.strip():
-            return real_ip.strip()[:45]
-
         forwarded = request.headers.get("X-Forwarded-For")
         if forwarded:
             hops = [h.strip() for h in forwarded.split(",") if h.strip()]
+            for hop in reversed(hops):
+                if not _is_trusted_proxy(hop, trusted_proxies):
+                    return hop[:45]
             if hops:
                 return hops[-1][:45]
+
+        real_ip = request.headers.get("X-Real-IP")
+        if real_ip and real_ip.strip():
+            return real_ip.strip()[:45]
 
     if socket_ip:
         return socket_ip[:45]

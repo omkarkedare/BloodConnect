@@ -2,19 +2,29 @@ from contextvars import ContextVar
 import os
 import sys
 from typing import Any, List, Optional
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from pydantic_settings import BaseSettings
 
 
 def normalize_database_url(url: str) -> str:
-    """Normalize MySQL connection strings to use the PyMySQL SQLAlchemy dialect."""
+    """Normalize MySQL connection strings to use PyMySQL and strip unsupported libmysql SSL params."""
     if not url:
         return url
     trimmed = url.strip()
     if trimmed.startswith("mysql://"):
-        return "mysql+pymysql://" + trimmed[len("mysql://"):]
-    if trimmed.startswith("mysql+aiomysql://"):
-        return "mysql+pymysql://" + trimmed[len("mysql+aiomysql://"):]
+        trimmed = "mysql+pymysql://" + trimmed[len("mysql://"):]
+    elif trimmed.startswith("mysql+aiomysql://"):
+        trimmed = "mysql+pymysql://" + trimmed[len("mysql+aiomysql://"):]
+
+    if "?" in trimmed and trimmed.startswith("mysql+pymysql://"):
+        parts = urlsplit(trimmed)
+        filtered_query = [
+            (k, v)
+            for k, v in parse_qsl(parts.query, keep_blank_values=True)
+            if k.lower() not in ("ssl-mode", "sslmode")
+        ]
+        trimmed = urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(filtered_query), parts.fragment))
     return trimmed
 
 
@@ -32,6 +42,9 @@ class Settings(BaseSettings):
 
     # Database
     DATABASE_URL: str = "mysql+pymysql://root:root@localhost:3306/blood_donor_db"
+    DB_SSL_ENABLED: bool = False
+    DB_SSL_CA: str = ""
+    DB_POOL_RECYCLE: int = 280
 
     # JWT & Cryptographic HMAC Signing
     SECRET_KEY: str = "dev-secret-key-change-in-production"
@@ -70,6 +83,9 @@ class Settings(BaseSettings):
     def trusted_proxy_ips_set(self) -> set[str]:
         return {ip.strip() for ip in (self.TRUSTED_PROXY_IPS or "").split(",") if ip.strip()}
 
+    # Email Delivery Provider ("smtp" for localhost Gmail SMTP, "brevo" for Brevo HTTPS API)
+    EMAIL_PROVIDER: str = "smtp"
+
     # Gmail SMTP (Real Email Delivery)
     SMTP_HOST: str = "smtp.gmail.com"
     SMTP_PORT: int = 587
@@ -78,6 +94,12 @@ class Settings(BaseSettings):
     SMTP_APP_PASSWORD: str = ""
     SMTP_FROM_NAME: str = "BloodConnect"
     SMTP_TIMEOUT_SECONDS: int = 15
+
+    # Brevo Free HTTPS API (Production Email Delivery)
+    BREVO_API_KEY: str = ""
+    BREVO_SENDER_EMAIL: str = ""
+    BREVO_SENDER_NAME: str = "BloodConnect"
+    BREVO_TIMEOUT_SECONDS: int = 15
 
     # Forgot Password OTP Policy
     PASSWORD_RESET_OTP_EXPIRE_MINUTES: int = 5
@@ -140,10 +162,15 @@ def build_settings_from_env(env: Any) -> Settings:
         "APP_URL",
         "CORS_ORIGINS",
         "TRUSTED_PROXY_IPS",
+        "EMAIL_PROVIDER",
         "SMTP_HOST",
         "SMTP_EMAIL",
         "SMTP_APP_PASSWORD",
         "SMTP_FROM_NAME",
+        "BREVO_API_KEY",
+        "BREVO_SENDER_EMAIL",
+        "BREVO_SENDER_NAME",
+        "DB_SSL_CA",
     ):
         val = _read_env_value(env, str_key)
         if val is not None and str(val) != "":
@@ -168,6 +195,8 @@ def build_settings_from_env(env: Any) -> Settings:
         "BLOOD_REQUEST_DUPLICATE_WINDOW_SECONDS",
         "SMTP_PORT",
         "SMTP_TIMEOUT_SECONDS",
+        "BREVO_TIMEOUT_SECONDS",
+        "DB_POOL_RECYCLE",
         "PASSWORD_RESET_OTP_EXPIRE_MINUTES",
         "PASSWORD_RESET_RESEND_COOLDOWN_SECONDS",
         "PASSWORD_RESET_MAX_ATTEMPTS",
@@ -181,6 +210,10 @@ def build_settings_from_env(env: Any) -> Settings:
     smtp_tls_val = _read_env_value(env, "SMTP_USE_TLS")
     if smtp_tls_val is not None and str(smtp_tls_val).strip() != "":
         overrides["SMTP_USE_TLS"] = str(smtp_tls_val).strip().lower() in ("1", "true", "yes", "on")
+
+    db_ssl_val = _read_env_value(env, "DB_SSL_ENABLED")
+    if db_ssl_val is not None and str(db_ssl_val).strip() != "":
+        overrides["DB_SSL_ENABLED"] = str(db_ssl_val).strip().lower() in ("1", "true", "yes", "on")
 
     base_data = _base_settings.model_dump()
     base_data.update(overrides)

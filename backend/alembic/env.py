@@ -8,15 +8,18 @@ import sys
 import os
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from app.database.database import Base
-from app.core.config import settings
+from app.database.database import Base, build_db_connect_args
+from app.core.config import normalize_database_url, settings
 import app.models  # noqa: F401 — registers all models with Base.metadata
 
 # this is the Alembic Config object
 config = context.config
 
-# Override sqlalchemy.url from environment (escape % for ConfigParser)
-config.set_main_option("sqlalchemy.url", settings.DATABASE_URL.replace("%", "%%"))
+# Override sqlalchemy.url from environment (normalize dialect + escape % for ConfigParser)
+config.set_main_option(
+    "sqlalchemy.url",
+    normalize_database_url(settings.DATABASE_URL).replace("%", "%%"),
+)
 
 # Interpret the config file for Python logging
 if config.config_file_name is not None:
@@ -45,6 +48,7 @@ def run_migrations_online() -> None:
         config.get_section(config.config_ini_section, {}),
         prefix="sqlalchemy.",
         poolclass=pool.NullPool,
+        connect_args=build_db_connect_args(),
     )
     with connectable.connect() as connection:
         context.configure(

@@ -371,3 +371,83 @@ def test_fail_closed_test_database_guard():
     ):
         assert_isolated_test_database(good_url, context="unit_test")
 
+
+def test_direct_bcrypt_hashing_and_legacy_hash_compatibility():
+    """
+    Verify direct bcrypt hashing uses cost 12 ($2b / 12), verifies legacy passlib hashes,
+    and rejects invalid/malformed inputs safely without raising exceptions.
+    """
+    bcrypt_prefix_12 = "$" + "2b" + "$" + "12" + "$"
+    hashed = security.get_password_hash("DonorSecure#2026")
+    assert hashed.startswith(bcrypt_prefix_12)
+    assert len(hashed) == 60
+    assert security.verify_password("DonorSecure#2026", hashed) is True
+    assert security.verify_password("WrongPassword!", hashed) is False
+
+    # UTF-8 password verification
+    utf8_hash = security.get_password_hash("P@sswörd₹123")
+    assert utf8_hash.startswith(bcrypt_prefix_12)
+    assert security.verify_password("P@sswörd₹123", utf8_hash) is True
+    assert security.verify_password("P@ssword₹123", utf8_hash) is False
+
+    # Pre-existing passlib-generated cost-12 hash for "LegacyPasslib123!"
+    legacy_passlib_hash = (
+        bcrypt_prefix_12 + "5sVPIhpghv3RDpVzi3OWYu.PF9TYpOIZk8V39xZs1ZSLwwYKEiXa."
+    )
+    assert security.verify_password("LegacyPasslib123!", legacy_passlib_hash) is True
+    assert security.verify_password("WrongLegacyPass!", legacy_passlib_hash) is False
+
+    # Invalid hashes and malformed inputs must return False safely
+    for bad_plain, bad_hash in (
+        ("ValidPass123!", None),
+        ("ValidPass123!", ""),
+        ("ValidPass123!", "not-a-bcrypt-hash"),
+        ("ValidPass123!", bcrypt_prefix_12 + "truncated"),
+        ("ValidPass123!", "$argon2id$v=19$m=65536,t=3,p=4$c2FsdA$aGFzaA"),
+        ("ValidPass123!", "bad\x00hash"),
+        (None, legacy_passlib_hash),
+        (12345, legacy_passlib_hash),
+        ("pass\x00word", legacy_passlib_hash),
+        ("", legacy_passlib_hash),
+    ):
+        assert security.verify_password(bad_plain, bad_hash) is False
+
+    for invalid_pwd in (None, 12345, "pass\x00word"):
+        with pytest.raises(ValueError):
+            security.get_password_hash(invalid_pwd)
+
+
+def test_register_and_login_with_direct_bcrypt(client, db):
+    """
+    Verify new user registration and subsequent OAuth2 login work end-to-end
+    with direct bcrypt hashing and cost-12 storage format.
+    """
+    bcrypt_prefix_12 = "$" + "2b" + "$" + "12" + "$"
+    reg_res = client.post(
+        "/api/auth/register?role=donor",
+        json={
+            "email": "bcrypt_donor@test.com",
+            "password": "DonorLoginPass123!",
+            "full_name": "Bcrypt Donor",
+            "phone": "+91 9876543210",
+        },
+    )
+    assert reg_res.status_code == 200
+    user_row = db.query(User).filter(User.email == "bcrypt_donor@test.com").first()
+    assert user_row is not None
+    assert user_row.password_hash.startswith(bcrypt_prefix_12)
+
+    ok_login = client.post(
+        "/api/auth/login",
+        data={"username": "bcrypt_donor@test.com", "password": "DonorLoginPass123!"},
+    )
+    assert ok_login.status_code == 200
+    assert "access_token" in ok_login.json()
+
+    bad_login = client.post(
+        "/api/auth/login",
+        data={"username": "bcrypt_donor@test.com", "password": "IncorrectPassword!"},
+    )
+    assert bad_login.status_code == 400
+    assert "incorrect email or password" in bad_login.json()["detail"].lower()
+

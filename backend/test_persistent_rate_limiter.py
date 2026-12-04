@@ -589,3 +589,64 @@ def test_unregistered_and_registered_emails_persist_uniformly_across_restart(cli
             assert v1_blk.json() == v2_blk.json()
     finally:
         reset_runtime_settings(tok)
+
+
+def test_render_cidr_proxy_ip_resolution_and_spoof_protection():
+    tok = set_runtime_settings(
+        Settings(
+            TRUSTED_PROXY_IPS="127.0.0.1,::1,10.0.0.0/8,100.64.0.0/10",
+        )
+    )
+    try:
+        # Trusted Render CGNAT/private proxy walks XFF right-to-left, skipping internal proxy hops
+        render_req = SimpleNamespace(
+            client=SimpleNamespace(host="100.64.12.34"),
+            headers={"X-Forwarded-For": "1.2.3.4, 203.0.113.77, 10.20.30.40"},
+        )
+        assert extract_client_ip(render_req) == "203.0.113.77"
+
+        # Untrusted public socket still ignores all forwarded headers
+        untrusted_req = SimpleNamespace(
+            client=SimpleNamespace(host="198.51.100.55"),
+            headers={
+                "CF-Connecting-IP": "1.2.3.4",
+                "X-Real-IP": "5.6.7.8",
+                "X-Forwarded-For": "9.10.11.12",
+            },
+        )
+        assert extract_client_ip(untrusted_req) == "198.51.100.55"
+    finally:
+        reset_runtime_settings(tok)
+
+
+def test_scheduler_starts_even_when_initial_db_check_fails(monkeypatch):
+    import asyncio
+    import app.main as main_mod
+
+    started = {"loop": 0}
+
+    def fake_create_task(coro):
+        started["loop"] += 1
+        coro.close()
+
+        class _DummyTask:
+            def cancel(self):
+                pass
+
+            def __await__(self):
+                if False:
+                    yield None
+                return None
+
+        return _DummyTask()
+
+    monkeypatch.setattr(main_mod, "is_workers_runtime", lambda: False)
+    monkeypatch.setattr(main_mod, "test_db_connection", lambda: False)
+    monkeypatch.setattr(main_mod.asyncio, "create_task", fake_create_task)
+
+    async def _run():
+        async with main_mod.lifespan(main_mod.app):
+            pass
+
+    asyncio.run(_run())
+    assert started["loop"] == 1

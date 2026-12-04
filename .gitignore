@@ -56,9 +56,12 @@ Desktop.ini
 # ========================
 
 backend/.env
+backend/.env.cloud
 backend/venv/
 frontend/node_modules/
 frontend/dist/
 database/backups/
+.dev.vars
+.wrangler/
 
 .DS_Store

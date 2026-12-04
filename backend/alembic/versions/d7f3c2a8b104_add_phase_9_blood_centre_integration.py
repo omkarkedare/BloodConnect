@@ -171,8 +171,7 @@ def upgrade() -> None:
         op.execute(
             """
             ALTER TABLE users
-            MODIFY COLUMN role ENUM('donor','requester','admin','blood_centre')
-            CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL
+            MODIFY COLUMN role ENUM('donor','requester','admin','blood_centre') NOT NULL
             """
         )
         op.execute(
@@ -184,7 +183,7 @@ def upgrade() -> None:
                 'centre_approved','centre_rejected','centre_request_received',
                 'stock_reserved','blood_issued','low_stock_appeal',
                 'donation_appointment','system'
-            ) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL
+            ) NOT NULL
             """
         )
 
@@ -215,14 +214,13 @@ def downgrade() -> None:
             MODIFY COLUMN type ENUM(
                 'request_created','response_received','response_accepted',
                 'response_rejected','donation_verified','account_verified','system'
-            ) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL
+            ) NOT NULL
             """
         )
         op.execute(
             """
             ALTER TABLE users
-            MODIFY COLUMN role ENUM('donor','requester','admin')
-            CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL
+            MODIFY COLUMN role ENUM('donor','requester','admin') NOT NULL
             """
         )
 
